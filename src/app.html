@@ -1,0 +1,87 @@
+<div id="home" class="screen on">
+  <div class="logo"><svg width="52" height="52" viewBox="0 0 48 48"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d64dff"/><stop offset="1" stop-color="#ff4f9a"/></linearGradient></defs><rect x="3" y="3" width="42" height="42" rx="13" fill="url(#lg)"/><path d="M15 31l7-9 5 6 3-4 5 7z" fill="#fff"/><circle cx="31" cy="16" r="4" fill="#fff"/></svg><b>SnapCraft</b></div>
+  <p class="byline">by Hammer and Pixel Studios</p>
+  <p class="tag">Photo editor &amp; collage maker — works offline, nothing leaves your phone.</p>
+  <button class="bigbtn primary" id="hEdit"><span data-i="photo"></span><span>Edit a Photo<small>Pick from your gallery</small></span></button>
+  <button class="bigbtn" id="hCam"><span data-i="camera"></span><span>Take a Photo<small>Open the camera</small></span></button>
+  <button class="bigbtn" id="hCollage"><span data-i="collage"></span><span>Make a Collage<small>Pick 2–9 photos</small></span></button>
+  <button class="bigbtn" id="hStick"><span data-i="sticker"></span><span>My Stickers<small>Cutouts you saved</small></span></button>
+  <button class="bigbtn" id="hFull"><span data-i="full"></span><span>Full screen</span></button>
+  <button class="bigbtn hidden" id="hInstall"><span data-i="install"></span><span>Install SnapCraft<small>Add it to your home screen</small></span></button>
+  <div class="homefoot">SnapCraft · Hammer and Pixel Studios · Konva.js &amp; Cropper.js (MIT)</div>
+</div>
+
+<div id="editor" class="screen">
+  <div class="top" id="edTop">
+    <button class="ib" id="edBack" aria-label="Back"><span data-i="back"></span></button>
+    <button class="ib" id="edUndo" aria-label="Undo"><span data-i="undo"></span></button>
+    <button class="ib" id="edRedo" aria-label="Redo"><span data-i="redo"></span></button>
+    <div class="title"></div>
+    <button class="ib" id="edCompare" aria-label="Hold to compare with original" title="Hold to compare"><span data-i="compare"></span></button>
+    <button class="pill" id="edSave"><span data-i="save"></span>Save</button>
+  </div>
+  <div class="top hidden" id="toolTop">
+    <button class="ib" id="tCancel" aria-label="Cancel"><span data-i="x"></span></button>
+    <button class="ib hidden" id="tUndo" aria-label="Undo step"><span data-i="undo"></span></button>
+    <button class="ib hidden" id="tRedo" aria-label="Redo step"><span data-i="redo"></span></button>
+    <div class="title" id="tTitle">Tool</div>
+    <button class="ib apply" id="tApply" aria-label="Apply"><span data-i="check"></span></button>
+  </div>
+  <div class="stage" id="edStage"><canvas id="edView"></canvas><div class="hint" id="edHint"></div><div class="zoomchip" id="edZoom"></div></div>
+  <div class="bottom">
+    <div class="panel" id="edPanel"></div>
+    <div class="strip" id="edStrip"></div>
+  </div>
+</div>
+
+<div id="collage" class="screen">
+  <div class="top">
+    <button class="ib" id="coBack" aria-label="Back"><span data-i="back"></span></button>
+    <div class="title">Collage</div>
+    <button class="pill ghost" id="coNext"><span data-i="magic"></span>Edit</button>
+    <button class="pill" id="coSave"><span data-i="save"></span>Save</button>
+  </div>
+  <div class="stage" id="coStage"><canvas id="coView"></canvas><div class="hint" id="coHint"></div></div>
+  <div class="bottom">
+    <div class="panel on" id="coPanel"></div>
+    <div class="strip" id="coStrip"></div>
+  </div>
+</div>
+
+<div class="sheet" id="exSheet"><div class="card">
+  <h3>Save your picture</h3>
+  <img id="exPrev" alt="">
+  <div class="meta" id="exMeta"></div>
+  <div class="seg" id="exFmt"><button data-f="jpg" class="sel">JPG</button><button data-f="png">PNG</button></div>
+  <div class="seg" id="exQ" style="margin-top:8px"><button data-q="0.6">Low</button><button data-q="0.8">Medium</button><button data-q="0.93" class="sel">High</button></div>
+  <div class="btnrow"><a class="btn1" id="exDl" download><span data-i="save"></span>Download</a><button class="btn2" id="exShare"><span data-i="share"></span>Share</button></div>
+  <div class="btnrow"><button class="btn2" id="exClose">Done</button></div>
+</div></div>
+
+<div class="sheet" id="txSheet"><div class="card">
+  <h3>Text</h3>
+  <textarea id="txIn" placeholder="Type something…" maxlength="300"></textarea>
+  <div class="btnrow"><button class="btn2" id="txCancel">Cancel</button><button class="btn1" id="txOk">Done</button></div>
+</div></div>
+
+<div class="sheet" id="stSheet"><div class="card">
+  <h3>My Stickers</h3>
+  <div id="stList" class="grid"></div>
+  <p class="meta">Make stickers with Cutout → “Save sticker”. Long-press a sticker to delete it.</p>
+  <div class="btnrow"><button class="btn2" id="stClose">Close</button></div>
+</div></div>
+
+<div class="sheet center" id="askSheet"><div class="card" role="dialog" aria-modal="true" aria-labelledby="askT">
+  <h3 id="askT"></h3><p class="meta" id="askM"></p>
+  <div class="btnrow"><button class="btn2" id="askNo">Cancel</button><button class="btn1" id="askYes">OK</button></div>
+</div></div>
+<div class="sheet center" id="instSheet"><div class="card" role="dialog" aria-modal="true" aria-labelledby="instT">
+  <h3 id="instT">Install SnapCraft</h3>
+  <p class="meta" id="instM">On iPhone, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>
+  <div class="btnrow"><button class="btn1" id="instClose">Got it</button></div>
+</div></div>
+<input type="file" id="fileOne" accept="image/*" class="hidden">
+<input type="file" id="fileCam" accept="image/*" capture="environment" class="hidden">
+<input type="file" id="fileMany" accept="image/*" multiple class="hidden">
+<div id="toast"></div>
+<div id="busy"><div class="spin"></div><div id="busyMsg">Working…</div></div>

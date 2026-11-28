@@ -1,0 +1,10 @@
+node_modules/
+pwtest/
+shots/
+ref/
+testimg/
+REPORT.md
+screenshots-live/
+.DS_Store
+*.log
+__pycache__/
