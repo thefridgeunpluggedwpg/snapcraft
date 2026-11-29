@@ -1,12 +1,21 @@
 'use strict';
 /* ================= App shell ================= */
 const App={ show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id)); if(id==='editor') Ed.resize(); if(id==='collage') Co.resize(); } };
-async function openForEdit(sel){ const f=(await pickFiles(sel))[0]; if(!f) return; await withBusy('Opening photo…',async()=>{ const c=await loadImageFile(f,MAXD); Ed.open(c); if(c.origW>MAXD||c.origH>MAXD) toast(`Large photo scaled to ${c.width}×${c.height}`); }); }
+async function openForEdit(sel){ const f=(await pickFiles(sel))[0]; if(!f) return; await withBusy('Opening photo…',async()=>{
+    const cap=loadCap(); const c=await loadImageFile(f, cap.maxSide, cap.maxArea);
+    Ed.open(c);
+    if(c.origW!==c.width||c.origH!==c.height){
+      if(isDesktop()){ if(window.Desk&&Desk.updateStatus) Desk.updateStatus(); toast(`Original ${c.origW}×${c.origH} px · working ${c.width}×${c.height} px (browser limit)`); }
+      else toast(`Large photo scaled to ${c.width}×${c.height}`);
+    }
+  }); }
 async function showStickers(){ const L=$('#stList'); L.innerHTML=''; const recs=await StickerDB.all(); if(!recs.length) L.append(h('div',{class:'empty',style:'grid-column:1/-1'},'No stickers yet.'));
   for(const r of recs){ const b=h('button',{},h('img',{src:URL.createObjectURL(r.blob)})); let t; b.onpointerdown=()=>{ t=setTimeout(async()=>{ if(await ask('Delete this sticker?','','Delete','Keep')){ await StickerDB.del(r.id); showStickers(); } },650); }; b.onpointerup=b.onpointerleave=()=>clearTimeout(t); L.append(b); }
   $('#stSheet').classList.add('on'); }
 window.addEventListener('DOMContentLoaded',()=>{
+  syncDesktopClass(); window.addEventListener('resize', syncDesktopClass);
   fillIcons(); Exporter.init(); Ed.init(); Co.init();
+  if(window.Desk) Desk.init();
   $('#hEdit').onclick=()=>openForEdit('#fileOne'); $('#hCam').onclick=()=>openForEdit('#fileCam');
   $('#hCollage').onclick=async()=>{ const fs=await pickFiles('#fileMany'); if(fs.length) await Co.start(fs); };
   $('#hStick').onclick=showStickers; $('#stClose').onclick=()=>$('#stSheet').classList.remove('on');

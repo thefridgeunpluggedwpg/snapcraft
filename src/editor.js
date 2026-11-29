@@ -8,7 +8,7 @@ Ed.init=function(){
   Ed.canvas=$('#edView'); Ed.ctx=Ed.canvas.getContext('2d'); Ed.stage=$('#edStage');
   new ResizeObserver(()=>Ed.resize()).observe(Ed.stage);
   const st=Ed.stage;
-  const P=e=>{ const r=st.getBoundingClientRect(); return {id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top,type:e.pointerType||'mouse',t:performance.now()}; };
+  const P=e=>{ const r=st.getBoundingClientRect(); return {id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top,type:e.pointerType||'mouse',t:performance.now(),alt:e.altKey,shift:e.shiftKey,ctrl:e.ctrlKey,meta:e.metaKey,buttons:e.buttons}; };
   const foreign=e=>e.target&&e.target.closest&&e.target.closest('.konvajs-content,.cropper-container,.zoomchip,button');
   st.addEventListener('pointerdown',e=>{ if(foreign(e)||(e.pointerType==='mouse'&&e.button!==0)) return;
     if(e.isPrimary!==false) Ed.ptrs.clear();            // a primary pointer means no other pointer is really down -> drop stale ones
@@ -39,6 +39,7 @@ Ed.init=function(){
 Ed.open=function(full){ Ed.backTo='home';
   Ed.srcFull=full; Ed.srcPrev=full.width>PREV||full.height>PREV?scaledCopy(full,PREV):full;
   Ed.docs=[[]]; Ed.di=0; Ed.savedOps=Ed.docs[0]; Ed.cache={ops:[],canvas:Ed.srcPrev}; Ed.cur=Ed.srcPrev; Ed.display=null; Ed.view={z:1,px:0,py:0};
+  if(window.Desk) Desk.onOpen(full);
   App.show('editor'); Ed.endTool(true); Ed.refresh();
 };
 Ed.commit=function(op){ Ed.docs=Ed.docs.slice(0,Ed.di+1); Ed.docs.push([...Ed.ops(),...(Array.isArray(op)?op:[op])]); Ed.di++; if(Ed.docs.length>40){ /* keep memory bounded */ } Ed.refresh(); };
@@ -49,6 +50,7 @@ Ed.refresh=function(){
   Ed.cache={ops:ops.slice(),canvas:out}; Ed.cur=out;
   $('#edUndo').disabled=Ed.di===0; $('#edRedo').disabled=Ed.di>=Ed.docs.length-1;
   const [ow,oh]=Ed.outDims(); $('#editor .title').textContent=`${ow}×${oh}`; $('#editor .title').dataset.dims=ow+'x'+oh;
+  if(window.Desk&&Desk.updateStatus) Desk.updateStatus();
   Ed.draw();
 };
 Ed.outDims=function(){ return simDims(Ed.srcFull.width,Ed.srcFull.height,Ed.ops()); };

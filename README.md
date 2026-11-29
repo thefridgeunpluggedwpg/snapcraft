@@ -14,6 +14,12 @@ Photo editor and collage maker by Hammer and Pixel Studios. It runs in your brow
 
 You can also use it in the browser without installing.
 
+## On a computer
+
+On a desktop or laptop (a fine pointer and a window about 900 px wide or more), SnapCraft uses a large-canvas layout: a tool rail, a Layers panel, and a status bar with pixel size and print size at 300 DPI. The 4096 px cap is lifted; the only limit is what the browser can actually hold. Photoshop-style tools include Clone Stamp, Healing Brush, layer masks, and keyboard shortcuts (press `?` for the list).
+
+Phones keep the original layout, tools, and 4096 px cap.
+
 ## What it does
 
 Crop and straighten, 13 effects, 11 adjust sliders, manual cutout, text, stickers, draw, borders, undo and redo, hold-to-compare, 54 collage layouts, and JPG or PNG export.

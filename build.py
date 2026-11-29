@@ -54,7 +54,7 @@ def main():
 .cropper-point.point-se:before{display:none}
 .cropper-modal{background:#000;opacity:.6}
 """
-    js = '\n'.join(read(SRC / f) for f in ['core.js', 'editor.js', 'editor2.js', 'collage.js', 'main.js'])
+    js = '\n'.join(read(SRC / f) for f in ['core.js', 'editor.js', 'editor2.js', 'collage.js', 'desktop.js', 'main.js'])
     html = f"""<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">

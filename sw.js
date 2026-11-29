@@ -1,5 +1,5 @@
 /* SnapCraft service worker — caches the app so it works offline after first load. */
-const CACHE = 'snapcraft-v1';
+const CACHE = 'snapcraft-v2';
 const ASSETS = [
   './',
   './index.html',

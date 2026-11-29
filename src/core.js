@@ -2,6 +2,53 @@
 /* ================= SnapCraft core ================= */
 const MAXD = 4096;           // export / full-res cap (long side)
 const PREV = 1920;           // working preview cap
+function isDesktop(){
+  try{ return window.matchMedia('(pointer: fine) and (min-width: 900px)').matches; }
+  catch(e){ return false; }
+}
+function syncDesktopClass(){
+  const on=isDesktop();
+  document.documentElement.classList.toggle('desktop', on);
+  document.documentElement.classList.toggle('mobile', !on);
+  return on;
+}
+let _canvasCap=null;
+function _canvasWorks(w,h){
+  try{
+    const c=document.createElement('canvas'); c.width=w; c.height=h;
+    if(c.width!==w||c.height!==h) return false;
+    const x=c.getContext('2d'); if(!x) return false;
+    x.fillStyle='#123456'; x.fillRect(w-1,h-1,1,1);
+    const p=x.getImageData(w-1,h-1,1,1).data;
+    return p[0]===0x12 && p[1]===0x34 && p[2]===0x56;
+  }catch(e){ return false; }
+}
+function detectMaxCanvas(){
+  if(_canvasCap) return _canvasCap;
+  let maxSide=0;
+  for(const s of [32767,16384,8192,4096,2048]){ if(_canvasWorks(s,1)&&_canvasWorks(1,s)){ maxSide=s; break; } }
+  if(!maxSide) maxSide=4096;
+  let maxArea=0, best='';
+  const tryWH=(w,h)=>{
+    if(w<1||h<1||w>maxSide||h>maxSide) return false;
+    if(!_canvasWorks(w,h)) return false;
+    const a=w*h; if(a>maxArea){ maxArea=a; best=w+'×'+h; } return true;
+  };
+  if(!tryWH(16384,16384)) tryWH(8192,8192);
+  tryWH(4096,4096);
+  if(maxSide>16384){ tryWH(maxSide, Math.min(maxSide, Math.floor((maxArea||1)/maxSide))); }
+  if(!maxArea) maxArea=Math.min(maxSide*maxSide, 4096*4096);
+  // leave a little headroom so a preview and one extra buffer can exist
+  const workArea=Math.floor(maxArea*0.9);
+  _canvasCap={maxSide, maxArea, workArea, best};
+  return _canvasCap;
+}
+function loadCap(){
+  if(!isDesktop()) return {maxSide:MAXD, maxArea:Infinity, workArea:Infinity, maxSideName:MAXD};
+  const m=detectMaxCanvas();
+  return {maxSide:m.maxSide, maxArea:m.workArea, workArea:m.workArea, detectedArea:m.maxArea, best:m.best, maxSideName:m.maxSide};
+}
+function printSizeIn(w,h,dpi=300){ return {dpi, wIn:w/dpi, hIn:h/dpi, label:`${(w/dpi).toFixed(2)} × ${(h/dpi).toFixed(2)} in at ${dpi} DPI`}; }
 const U = 1000;              // overlay design units = image width
 const $ = s => document.querySelector(s);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -20,6 +67,11 @@ const IC = {
  sticker:'<path d="M5 4h10l4 4v10a2 2 0 01-2 2H6a2 2 0 01-2-2V5z"/><path d="M15 4v4h4"/><path d="M8.5 14.5c1.8 2 5.2 2 7 0"/><circle cx="9.5" cy="10.5" r=".8"/><circle cx="14.5" cy="10.5" r=".8"/>',
  full:'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
  install:'<path d="M12 3v11"/><path d="M8 10l4 4 4-4"/><path d="M5 18h14"/>',
+ clone:'<circle cx="8.5" cy="8.5" r="3.2"/><circle cx="15.5" cy="15.5" r="3.2"/><path d="M11 11l2.6 2.6"/>',
+ heal:'<path d="M8 5h3v3h3v3h-3v3H8v-3H5V8h3z"/><path d="M16 14l3 3"/><path d="M15 18h5"/>',
+ layer:'<path d="M12 3l9 4.5-9 4.5L3 7.5z"/><path d="M4 12.5L12 16l8-3.5"/><path d="M4 16.5L12 20l8-3.5"/>',
+ mask:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 16l16-8" fill="none"/>',
+ keys:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 15h.01M11 15h2M16 15h1"/>',
  crop:'<path d="M7 3v14h14"/><path d="M3 7h14v14"/>', rotate:'<path d="M20 12a8 8 0 11-3-6.2"/><path d="M20 4v5h-5"/>',
  flipH:'<path d="M12 3v18"/><path d="M9 7L4 17h5zM15 7l5 10h-5z"/>', flipV:'<path d="M3 12h18"/><path d="M7 9L17 4v5zM7 15l10 5v-5z"/>',
  rotL:'<path d="M4 12a8 8 0 103-6.2"/><path d="M4 4v5h5"/>', rotR:'<path d="M20 12a8 8 0 11-3-6.2"/><path d="M20 4v5h-5"/>',
@@ -82,7 +134,7 @@ function hqScale(src, w, h){
   while(cw/2>w*1.05 && ch/2>h*1.05){ const n=cnv(cw/2,ch/2); const x=n.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(cur,0,0,n.width,n.height); cur=n; cw=n.width; ch=n.height; }
   const o=cnv(w,h); const x=o.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(cur,0,0,o.width,o.height); return o;
 }
-async function loadImageFile(file, maxSide=MAXD){
+async function loadImageFile(file, maxSide=MAXD, maxArea=Infinity){
   let bmp=null;
   try{ bmp=await createImageBitmap(file,{imageOrientation:'from-image'}); }catch(e){ bmp=null; }
   if(!bmp){ // fallback: <img> (browsers apply EXIF orientation by default)
@@ -91,10 +143,11 @@ async function loadImageFile(file, maxSide=MAXD){
     finally{ setTimeout(()=>URL.revokeObjectURL(url),5000); }
   }
   const w=bmp.width||bmp.naturalWidth, hh=bmp.height||bmp.naturalHeight;
-  const k=Math.min(1,maxSide/Math.max(w,hh));
-  const out = k<1 ? hqScale(bmp, Math.round(w*k), Math.round(hh*k)) : (()=>{ const c=cnv(w,hh); c.getContext('2d').drawImage(bmp,0,0); return c; })();
+  let k=Math.min(1, maxSide/Math.max(w,hh));
+  if(isFinite(maxArea) && w*hh*k*k>maxArea) k=Math.sqrt(maxArea/(w*hh));
+  const out = k<1 ? hqScale(bmp, Math.max(1,Math.round(w*k)), Math.max(1,Math.round(hh*k))) : (()=>{ const c=cnv(w,hh); c.getContext('2d').drawImage(bmp,0,0); return c; })();
   if(bmp.close) bmp.close();
-  out.origW=w; out.origH=hh; return out;
+  out.origW=w; out.origH=hh; out.scaledFromOrig=k<1; return out;
 }
 function pickFiles(which){ // returns Promise<File[]>
   return new Promise(res=>{ const inp=$(which); inp.value=''; const done=()=>{ inp.onchange=null; res([...inp.files]); }; inp.onchange=done; inp.click(); });
@@ -259,7 +312,12 @@ function opRotate(c, o){
   const out=cnv(sw,sh); const x=out.getContext('2d'); x.imageSmoothingQuality='high';
   x.translate(sw/2,sh/2); x.rotate(ang); x.scale(zoom,zoom); x.rotate(q*Math.PI/2); x.scale(o.fh?-1:1,o.fv?-1:1); x.drawImage(c,-c.width/2,-c.height/2); return out;
 }
-function limitDims(w,h){ const k=Math.min(1,MAXD/Math.max(w,h)); return [Math.round(w*k),Math.round(h*k),k]; }
+function limitDims(w,h){
+  const cap=loadCap();
+  let k=Math.min(1, cap.maxSide/Math.max(w,h));
+  if(isFinite(cap.maxArea) && w*h*k*k>cap.maxArea) k=Math.sqrt(cap.maxArea/(w*h));
+  return [Math.max(1,Math.round(w*k)), Math.max(1,Math.round(h*k)), k];
+}
 function opBorder(c, o){ const b=Math.round(o.size*Math.min(c.width,c.height)); const [W,H,k]=limitDims(c.width+2*b,c.height+2*b); const out=cnv(W,H); const x=out.getContext('2d'); x.fillStyle=o.color; x.fillRect(0,0,W,H); x.drawImage(c,b*k,b*k,c.width*k,c.height*k); return out; }
 function opFit(c, o){
   const r=o.ratio; let W=c.width,H=c.height; if(W/H>r) H=W/r; else W=H*r; const pad=1+(o.pad||0); W*=pad; H*=pad;

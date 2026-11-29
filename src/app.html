@@ -32,6 +32,33 @@
     <div class="panel" id="edPanel"></div>
     <div class="strip" id="edStrip"></div>
   </div>
+  <nav id="deskRail" class="desk-only" aria-label="Tools"></nav>
+  <div id="deskOpts" class="desk-only" hidden></div>
+  <aside id="deskLayers" class="desk-only" aria-label="Layers">
+    <div class="ly-head"><b>Layers</b><button type="button" class="ly-keys" id="btnShortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span data-i="keys"></span></button></div>
+    <div id="layerList" class="ly-list"></div>
+    <div class="ly-op"><label>Opacity <output id="lyOpOut">100%</output></label><input type="range" id="lyOp" min="0" max="100" value="100" aria-label="Layer opacity"></div>
+    <div class="ly-btns">
+      <button type="button" id="lyAdd" title="New Layer">New Layer</button>
+      <button type="button" id="lyPhoto" title="Add Photo">Add Photo</button>
+      <button type="button" id="lyDup" title="Duplicate">Duplicate</button>
+      <button type="button" id="lyDel" title="Delete layer">Delete</button>
+      <button type="button" id="lyFlat" title="Flatten">Flatten</button>
+    </div>
+    <div class="ly-mask">
+      <button type="button" id="lyMask">Add Mask</button>
+      <button type="button" id="lyMaskOn" aria-pressed="true">Mask on</button>
+      <button type="button" id="lyMaskInv">Invert mask</button>
+      <button type="button" id="lyMaskView" aria-pressed="false">View mask</button>
+    </div>
+  </aside>
+  <footer id="deskStatus" class="desk-only">
+    <span id="stZoom">Fit</span>
+    <span id="stPx"></span>
+    <span id="stPrint"></span>
+    <span id="stTool"></span>
+    <span id="stNote"></span>
+  </footer>
 </div>
 
 <div id="collage" class="screen">
@@ -74,6 +101,11 @@
 <div class="sheet center" id="askSheet"><div class="card" role="dialog" aria-modal="true" aria-labelledby="askT">
   <h3 id="askT"></h3><p class="meta" id="askM"></p>
   <div class="btnrow"><button class="btn2" id="askNo">Cancel</button><button class="btn1" id="askYes">OK</button></div>
+</div></div>
+<div class="sheet center" id="keysSheet"><div class="card" role="dialog" aria-modal="true" aria-labelledby="keysT">
+  <h3 id="keysT">Keyboard shortcuts</h3>
+  <div id="keysBody" class="keys-body"></div>
+  <div class="btnrow"><button class="btn1" id="keysClose">Got it</button></div>
 </div></div>
 <div class="sheet center" id="instSheet"><div class="card" role="dialog" aria-modal="true" aria-labelledby="instT">
   <h3 id="instT">Install SnapCraft</h3>
