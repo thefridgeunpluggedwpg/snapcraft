@@ -129,6 +129,7 @@ const CropTool={ id:'crop', name:'Crop', icon:'crop',
     this._openZoomT=setTimeout(()=>this.zoomToCropBox(),60);
     const rats=[['Free',NaN],['Original',Ed.cur.width/Ed.cur.height],['IG Post 1:1',1],['IG Portrait 4:5',4/5],['Story / TikTok 9:16',9/16],['FB Cover',820/312],['YouTube 16:9',16/9],['3:4',3/4],['4:3',4/3]];
     const row=h('div',{class:'row scroll'}); rats.forEach(([n,r],i)=>{ const c=chip(n,{sel:i===0,onclick:()=>{ selectIn(row,c); this.cropper.setAspectRatio(r); }}); row.append(c); }); p.append(row);
+    this._ratioRow=row; /* Fit needs to mark the Original chip (see fitFullPhoto) */
     const fitRow=h('div',{class:'row'});
     fitRow.append(chip('Fit full photo',{icon:'fit',onclick:()=>this.fitFullPhoto()}));
     p.append(fitRow);
@@ -145,8 +146,10 @@ const CropTool={ id:'crop', name:'Crop', icon:'crop',
      - _onCropStart records the box at drag start; _onCropEnd re-zooms only
        if the box changed a lot: size changed by more than 25%, or the box
        moved mostly out of view (less than half of it visible).
-     - fitFullPhoto() is the way back: restores the fit ratio from when Crop
-       opened, so he is never stuck zoomed in.
+     - fitFullPhoto() is the way back: aspect to the photo's own, crop box to
+       the fit-size full photo FIRST (so Cropper's viewMode-1 min-canvas
+       clamp cannot undo the zoom), then zoom out to the fit ratio from when
+       Crop opened, so he is never stuck zoomed in.
      Cropper fires a `crop` event for our own zoomTo too, so _zooming guards
      the loop, and _onCropEnd ignores a release that our own zoom caused. */
   _onCrop(){ /* hold still during a drag — never re-zoom under a drag */ clearTimeout(this._cropZoomT); },
@@ -163,15 +166,48 @@ const CropTool={ id:'crop', name:'Crop', icon:'crop',
       outOfView=(ox*oy)<0.5*box.width*box.height; }
     if(sizeCh>0.25||outOfView) this.zoomToCropBox();
   },
+  /* Fit full photo — the way back. Two things conspired to break it in v8:
+     (a) Cropper (viewMode 1) clamps the canvas to no SMALLER than the crop
+     box (limitCanvas derives minCanvasWidth/Height from the box, re-derived
+     after every box render). Zooming out while the old zoomed-in box — often
+     taller/wider than the fit canvas — was still in place was silently
+     undone by renderCanvas, so the view stayed zoomed in after Fit.
+     (b) Fit never touched the crop box or the aspect at all, so a Free/9:16
+     box could not be the full photo even if the zoom had applied.
+     Fix order matters, and it is this order:
+     1. aspect back to the photo's own (Original) — a narrow aspect can never
+        hold the full photo. Original stays aspect-only; Fit is aspect + box
+        + zoom-out, and marks the Original chip so the row stays honest.
+     2. shrink the crop box to the fit-size full photo FIRST. That re-derives
+        the min canvas to the fit size, so the zoom in step 3 is no longer
+        clamped. (The box may itself be clamped by stale limits if the canvas
+        was panned far — harmless: any shrink lowers the min canvas, and
+        step 4 re-asserts the exact box after the zoom.)
+     3. zoom the view back out to the fit ratio.
+     4. assert the exact fit box once more, now that the zoom has refreshed
+        the box limits.
+     The fit ratio is the open-time capture when sane, else recomputed live
+     from the container — so a stale capture (or a straighten that changed
+     the image size) can never zoom to the natural size instead of the fit. */
   fitFullPhoto(){
     const cp=this.cropper; if(!cp||this._zooming) return;
     const cont=cp.getContainerData(), cv=cp.getCanvasData();
     if(!cont||!cv||!cv.naturalWidth) return;
-    const cur=cv.width/cv.naturalWidth, target=this._fitRatio||1;
-    if(cur<=target*1.03) return; /* already fit (or closer) — nothing to do */
-    this._zooming=true;
-    cp.zoomTo(target,{x:cv.left+cv.width/2, y:cv.top+cv.height/2});
-    setTimeout(()=>{ this._zooming=false; },400);
+    const liveFit=Math.min(cont.width/cv.naturalWidth, cont.height/cv.naturalHeight);
+    const target=(this._fitRatio>0&&this._fitRatio<=liveFit*1.02)?this._fitRatio:liveFit;
+    const fitW=cv.naturalWidth*target, fitH=cv.naturalHeight*target;
+    const box={left:(cont.width-fitW)/2, top:(cont.height-fitH)/2, width:fitW, height:fitH};
+    const native=cv.naturalWidth/cv.naturalHeight;
+    cp.setAspectRatio(native);
+    if(this._ratioRow){ const oc=this._ratioRow.querySelector('[data-k="Original"]'); if(oc) selectIn(this._ratioRow,oc); }
+    cp.setCropBoxData(box);
+    const cur=cv.width/cv.naturalWidth;
+    if(cur>target*1.03){
+      this._zooming=true;
+      cp.zoomTo(target,{x:cont.width/2, y:cont.height/2});
+      setTimeout(()=>{ this._zooming=false; },400);
+    }
+    cp.setCropBoxData(box);
   },
   zoomToCropBox(){
     const cp=this.cropper; if(!cp||this._zooming) return;

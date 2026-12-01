@@ -8,7 +8,7 @@
  * cached shell when offline), and the app shows a "New version available"
  * banner the moment a new worker installs (see main.js setupUpdates).
  */
-const CACHE = 'photopixel-v8';
+const CACHE = 'photopixel-v9';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './sw.js'];
 const ASSETS = [
   './',

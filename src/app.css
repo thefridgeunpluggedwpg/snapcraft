@@ -4,7 +4,7 @@
 /* Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V4 · weakest: E and H, rail labels were 10px and six strip tools read as six equals; rail labels raised to 11px, selected tool gets a soft tint panel and an accent spine */
 /* Hallmark · owner rule: no purple, no pink, no lavender · accent is warm neutral white */
 /* Hallmark · note 49: bigbtn labels are long by design (action + sublabel); fixed with white-space:nowrap on .bigbtn and ellipsis on the label span */
-/* Hallmark · redesign: restyle · 2026-12-01 · controls only (owner: "too simple looking with the circles") · slider thumb is a 22x30 pill with a 2px accent grip line, track fill meets the thumb centre (--p from the thumb-centre formula in core.js), chips 44px pills with a selected accent spine, swatches get a difference-blend check when selected, Confirm/Export PNG are the filled primary · layout, theme and wiring unchanged */
+/* Hallmark · redesign: restyle · 2026-12-01 · controls only (owner: "too simple looking with the circles") · slider thumb is a 22x30 pill with a 2px accent grip line, the visible bar is inset by half a thumb so the grip lands exactly on the bar's ends at 0/100% (--p is the grip position in px, core.js), chips 44px pills with a selected accent spine, swatches get a difference-blend check when selected, Confirm/Export PNG are the filled primary · layout, theme and wiring unchanged */
 /* Hallmark · follow-up 2 · 2026-12-01 · update banner #updBar only (token spacing/radius/colours, no new surface, no shadow) · Crop zoom lives in Cropper, not in this file */
 :root{
  color-scheme:dark;
@@ -102,12 +102,22 @@ input,textarea{font:inherit}
 .sl{display:flex;align-items:center;gap:var(--space-xs);margin:var(--space-xs) 0}
 .sl label{width:78px;font-size:13px;color:var(--mut);flex:none}
 .sl output{width:44px;text-align:right;font-size:13px;font-family:var(--font-outlier);color:var(--color-ink-2);flex:none}
-input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:44px;background:transparent;touch-action:pan-x}
-input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--color-accent) var(--p,50%),var(--color-rule-2) var(--p,50%))}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:30px;border-radius:11px;background:linear-gradient(90deg,transparent calc(50% - 1px),var(--color-accent) calc(50% - 1px),var(--color-accent) calc(50% + 1px),transparent calc(50% + 1px)),var(--color-ink);margin-top:calc(-1 * var(--space-sm));border:1px solid var(--color-rule-2);box-shadow:0 1px 6px var(--color-paper-3)}
-input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--color-rule-2)}
-input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--color-accent)}
-input[type=range]::-moz-range-thumb{width:22px;height:30px;border-radius:11px;background:var(--color-ink);border:2px solid var(--color-accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:44px;background:transparent;touch-action:pan-x;--thumb:22px}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background-image:linear-gradient(90deg,transparent 0,transparent calc(var(--thumb)/2),var(--color-accent) calc(var(--thumb)/2),var(--color-accent) var(--p,50%),var(--color-rule-2) var(--p,50%),var(--color-rule-2) calc(100% - var(--thumb)/2),transparent calc(100% - var(--thumb)/2));background-repeat:no-repeat}
+/* The visible bar is the gradient above: transparent caps of half a thumb
+   on each side, so the bar spans exactly the thumb-centre travel and the
+   grip lands on the bar's ends at 0/100%. --p is the grip position in px
+   (core.js: thumb/2 + value% * (track - thumb)). Do NOT inset with
+   background-size/position instead: Blink anchors a gradient line to the
+   positioning area's origin, so a positioned tile leaves the fill half a
+   thumb short of the grip (measured 2026-12-01: fill ended 10px short).
+   The bar's ends are square (the inset defeats the box radius) — a 3px
+   corner on a 6px bar, accepted. Firefox gets the same treatment below,
+   with its own progress bar hidden so it cannot double-draw the fill. */
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:var(--thumb);height:30px;border-radius:11px;background:linear-gradient(90deg,transparent calc(50% - 1px),var(--color-accent) calc(50% - 1px),var(--color-accent) calc(50% + 1px),transparent calc(50% + 1px)),var(--color-ink);margin-top:calc(-1 * var(--space-sm));border:1px solid var(--color-rule-2);box-shadow:0 1px 6px var(--color-paper-3)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background-image:linear-gradient(90deg,transparent 0,transparent calc(var(--thumb)/2),var(--color-accent) calc(var(--thumb)/2),var(--color-accent) var(--p,50%),var(--color-rule-2) var(--p,50%),var(--color-rule-2) calc(100% - var(--thumb)/2),transparent calc(100% - var(--thumb)/2));background-repeat:no-repeat}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:transparent}
+input[type=range]::-moz-range-thumb{width:var(--thumb);height:30px;border-radius:11px;background:var(--color-ink);border:2px solid var(--color-accent)}
 .sw{flex:none;width:40px;height:40px;border-radius:50%;border:2px solid var(--color-rule-2);display:grid;place-items:center}
 .sw.sel{outline:3px solid var(--color-accent);outline-offset:2px}
 .sw.sel::after{content:"✓";font-size:16px;font-weight:800;line-height:1;color:var(--color-ink);mix-blend-mode:difference}
@@ -194,9 +204,13 @@ button.th{background:none;border:0;padding:0;color:var(--color-muted);font:inher
   .panel .row{margin:var(--space-3xs) 0}
   .panel .sl{margin:var(--space-3xs) 0}
   .panel .sl label,.panel .sl output{font-size:12px}
-  .panel input[type=range]{height:36px}
-  .panel input[type=range]::-webkit-slider-thumb{width:20px;height:26px;margin-top:calc(-1 * var(--space-xs) - var(--space-3xs))}
-  .panel input[type=range]::-moz-range-thumb{width:20px;height:26px}
+  .panel input[type=range]{height:36px;--thumb:20px}
+  .panel input[type=range]::-webkit-slider-thumb{height:26px;margin-top:calc(-1 * var(--space-xs) - var(--space-3xs))}
+  .panel input[type=range]::-moz-range-thumb{height:26px}
+  /* Portrait panel thumb is 20px, not the base 22px: --thumb is the single
+     source of truth, so the thumb width, the bar insets and the JS fill math
+     (core.js reads the same var) all follow it — the v5/v8 mismatch where
+     the fill math assumed 22px while the panel thumb was 20px cannot recur. */
   .panel .sw{width:34px;height:34px}
   .panel .meta{font-size:12px;margin:var(--space-3xs) 0}
 }

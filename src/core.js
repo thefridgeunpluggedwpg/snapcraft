@@ -103,16 +103,27 @@ async function withBusy(msg, fn){ busy(true,msg); await nextFrame(); await nextF
 function h(tag, attrs={}, ...kids){ const e=document.createElement(tag); for(const k in attrs){ const v=attrs[k]; if(k==='class') e.className=v; else if(k==='html') e.innerHTML=v; else if(k.startsWith('on')) e.addEventListener(k.slice(2),v); else if(k==='style') e.style.cssText=v; else if(v!==false&&v!=null) e.setAttribute(k,v===true?'':v); } for(const c of kids) if(c!=null) e.append(c); return e; }
 function chip(label, opts={}){ return h('button',{class:'chip'+(opts.sel?' sel':''),onclick:opts.onclick,'data-k':opts.key||label,html:(opts.icon?icon(opts.icon):'')+'<span>'+label+'</span>'}); }
 function selectIn(container, el){ container.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel')); el&&el.classList.add('sel'); }
-const RANGE_THUMB = 22; // must match the CSS range-thumb width (app.css)
+/* The visible bar is inset by half a thumb on each side (app.css: the
+   gradient's transparent caps are thumb/2), so the bar spans exactly the
+   thumb-centre travel. --p is the grip position in px: thumb/2 + value% *
+   (track - thumb). At 0/100% the grip lands exactly on the bar's ends.
+   The thumb size comes from the same --thumb var the CSS uses (22px base,
+   20px in the portrait panel), so the fill math can never disagree with the
+   rendered thumb again — the v5/v8 bug was a hardcoded 22 in the JS while
+   the panel thumb was 20, and a fill measured against the full input width,
+   which left the grip ~4% short of the track end at 100% (thumb read as
+   sitting at ~92-94%). --p needs the laid-out width, so repaint after
+   append (rAF + 60ms backstop, for engines without ResizeObserver) and on
+   resize/rotate. */
 function slider(label, min, max, val, oninput, onchange, fmt=v=>v){
   const out=h('output',{},String(fmt(val))); const inp=h('input',{type:'range',min,max,step:1,value:val});
-  // --p is the fill edge as a % of the track. The thumb centre travels only
-  // (track - thumb), so the fill must stop at the centre, not at the value %:
-  // value % alone leaves the fill up to half a thumb short/over at the ends.
-  const paint=()=>{ const w=inp.clientWidth||0; const f=(inp.value-min)/(max-min);
-    const p = w>0 ? ((f*(w-RANGE_THUMB)+RANGE_THUMB/2)/w*100) : f*100;
-    inp.style.setProperty('--p',p+'%'); };
+  const paint=()=>{ const w=inp.clientWidth||0; if(w<=0) return;
+    let T=22; try{ T=parseFloat(getComputedStyle(inp).getPropertyValue('--thumb'))||22; }catch(e){}
+    const f=(inp.value-min)/(max-min);
+    inp.style.setProperty('--p',(T/2+f*(w-T))+'px'); };
   paint();
+  if(typeof requestAnimationFrame!=='undefined') requestAnimationFrame(paint);
+  setTimeout(paint,60);
   inp.addEventListener('input',()=>{ paint(); out.textContent=fmt(+inp.value); oninput&&oninput(+inp.value); });
   inp.addEventListener('change',()=>{ onchange&&onchange(+inp.value); });
   // the track width changes on rotate / panel open: repaint so --p stays true
