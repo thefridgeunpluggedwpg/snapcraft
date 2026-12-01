@@ -66,15 +66,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
  * StackBlur 0.5 (inside Konva.js) — Copyright (c) 2010 Mario Klingemann, MIT.
    The full StackBlur license text is kept in the Konva.js source below and in THIRD-PARTY-NOTICES.
 -->
-<style>
-
-
-
-
-/*!
+<style>/*!
  * Cropper.js v1.7.0
  * https://fengyuanchen.github.io/cropperjs
  *
@@ -349,7 +345,6 @@ html.desktop .keys-row, .keys-row{display:flex;align-items:center;justify-conten
 html.desktop #toast{bottom:48px}
 /* no text selection except fields; already set globally. keep inputs selectable */
 html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:text}
-
 </style>
 </head><body>
 <div id="home" class="screen on">
@@ -1182,25 +1177,27 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   enter(p){ const W=this.W=Ed.cur.width, H=this.H=Ed.cur.height;
     this.mask=cnv(W,H); const mx=this.mask.getContext('2d'); mx.fillStyle='#fff'; mx.fillRect(0,0,W,H);
     this.base=cnv(W,H); this.sc=cnv(W,H); this.subj=cnv(W,H); this.dirty=true;
-    this.hist=[alphaOf(this.mask)]; this.hi=0; this.mode='erase'; this.size=46; this.hard=70; this.opac=100; this.lmode='keep'; this.offset=true; this.vmode='overlay'; this.step='edit';
+    this.hist=[alphaOf(this.mask)]; this.hi=0; this.mode='select'; this.selectStarted=false; this.size=46; this.hard=70; this.opac=100; this.lmode='keep'; this.offset=true; this.vmode='overlay'; this.step='edit';
     this.bg={mode:'none',color:'#ffffff',blur:50,img:null}; this.feather=1; this.p=p; this.buildEdit();
-    Ed.hint('Erase the background · Lasso to outline · pinch or wheel to zoom'); setTimeout(()=>Ed.hint(''),3500);
+    Ed.hint('Paintbrush: paint the subject to keep · Erase to remove · Lasso to outline'); setTimeout(()=>Ed.hint(''),3500);
   },
   buildEdit(){ const p=this.p; p.innerHTML=''; $('#tTitle').textContent='Cutout'; $('#tUndo').classList.remove('hidden'); $('#tRedo').classList.remove('hidden');
     const tools=h('div',{class:'row scroll'});
     const mk=(m,n,ic)=>{ const c=chip(n,{icon:ic,sel:this.mode===m,key:m,onclick:()=>{ selectIn(tools,c); this.mode=m; lrow.classList.toggle('hidden',m!=='lasso'); brushBox.classList.toggle('hidden',m==='lasso'); }}); tools.append(c); };
-    mk('erase','Erase','eraser'); mk('restore','Restore','restore'); mk('lasso','Lasso','lasso');
+    mk('select','Paintbrush','brush'); mk('erase','Erase','eraser'); mk('restore','Restore','restore'); mk('lasso','Lasso','lasso');
     tools.append(chip('Invert',{icon:'invert',onclick:()=>this.invert()}), chip('Reset',{icon:'reset',onclick:()=>this.reset()}));
     const lrow=h('div',{class:'row scroll'+(this.mode==='lasso'?'':' hidden')});
     [['keep','Keep inside'],['add','Add area'],['cut','Cut area']].forEach(([m,n])=>{ const c=chip(n,{sel:this.lmode===m,onclick:()=>{ selectIn(lrow,c); this.lmode=m; }}); lrow.append(c); });
     const brushBox=h('div',{class:this.mode==='lasso'?'hidden':''},
       slider('Size',4,160,this.size,v=>{ this.size=v; this.showSize=true; Ed.draw(); },()=>{ this.showSize=false; Ed.draw(); }),
       slider('Hardness',0,100,this.hard,v=>this.hard=v,null,v=>v+'%'), slider('Opacity',5,100,this.opac,v=>this.opac=v,null,v=>v+'%'));
+    const confirmRow=h('div',{class:'row'}, h('button',{class:'chip',style:'flex:1;justify-content:center',onclick:()=>this.confirmSelect(),html:icon('check')+'Confirm selection · Export PNG'}));
+    p.append(tools,lrow,brushBox,confirmRow,h('div',{class:'meta'},'Paintbrush paints what to keep. Size and Opacity above control the brush. Confirm crops everything else out and saves it as a transparent PNG.'));
     const vrow=h('div',{class:'row scroll'},
       chip('Offset',{icon:'target',sel:this.offset,onclick:e=>{ this.offset=!this.offset; e.currentTarget.classList.toggle('sel',this.offset); }}),
       chip('Preview',{icon:'eye',sel:this.vmode==='preview',onclick:e=>{ this.vmode=this.vmode==='preview'?'overlay':'preview'; e.currentTarget.classList.toggle('sel',this.vmode==='preview'); Ed.draw(); }}),
       ...this.zoomChips());
-    p.append(tools,lrow,brushBox,vrow); fillIcons(p); Ed.updToolUndo();
+    p.append(vrow); fillIcons(p); Ed.updToolUndo();
   },
   buildBg(){ const p=this.p; p.innerHTML=''; $('#tTitle').textContent='Cutout · Background'; $('#tUndo').classList.add('hidden'); $('#tRedo').classList.add('hidden');
     const row=h('div',{class:'row scroll'}); const set=(m)=>{ this.bg.mode=m; this.upBg(); };
@@ -1219,10 +1216,17 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   undo(){ if(this.step!=='edit'||this.hi<=0) return; this.hi--; putAlpha(this.mask,this.hist[this.hi]); this.dirty=true; Ed.draw(); },
   redo(){ if(this.step!=='edit'||this.hi>=this.hist.length-1) return; this.hi++; putAlpha(this.mask,this.hist[this.hi]); this.dirty=true; Ed.draw(); },
   invert(){ const n=cnv(this.W,this.H),x=n.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,this.W,this.H); x.globalCompositeOperation='destination-out'; x.drawImage(this.mask,0,0);
-    const mx=this.mask.getContext('2d'); mx.clearRect(0,0,this.W,this.H); mx.drawImage(n,0,0); this.pushHist(); },
-  reset(){ const mx=this.mask.getContext('2d'); mx.globalCompositeOperation='source-over'; mx.fillStyle='#fff'; mx.fillRect(0,0,this.W,this.H); this.pushHist(); },
+    const mx=this.mask.getContext('2d'); mx.clearRect(0,0,this.W,this.H); mx.drawImage(n,0,0); this.selectStarted=true; this.pushHist(); },
+  reset(){ const mx=this.mask.getContext('2d'); mx.globalCompositeOperation='source-over'; mx.fillStyle='#fff'; mx.fillRect(0,0,this.W,this.H); this.selectStarted=false; this.pushHist(); },
+  maskIsAllWhite(){ const a=alphaOf(this.mask); for(let i=0;i<a.length;i++) if(a[i]<255) return false; return true; },
   beginStroke(bp){ if(this.step!=='edit') return;
     if(this.mode==='lasso'){ this.lasso=[[bp.ix,bp.iy]]; Ed.draw(); return; }
+    if(this.mode==='select'&&!this.selectStarted){ this.selectStarted=true;
+      // Paintbrush starts from a blank selection: if nothing has been
+      // kept/removed yet, clear the mask so painting builds the subject
+      // from scratch. If the user already erased/restored/inverted, keep
+      // that work and paint additively instead.
+      if(this.maskIsAllWhite()){ const mx=this.mask.getContext('2d'); mx.clearRect(0,0,this.W,this.H); } }
     const bx=this.base.getContext('2d'); bx.clearRect(0,0,this.W,this.H); bx.drawImage(this.mask,0,0);
     this.sx=this.sc.getContext('2d'); this.sx.clearRect(0,0,this.W,this.H); this.pts=[[bp.ix,bp.iy]]; this.rad=(this.size/2)/Ed.rect().s; this.stamp(0); },
   stamp(i){ stampStroke(this.sx,this.pts,this.rad,this.hard/100,'#ffffff',i); const mx=this.mask.getContext('2d'); mx.save(); mx.globalCompositeOperation='copy'; mx.drawImage(this.base,0,0); mx.globalCompositeOperation=this.mode==='erase'?'destination-out':'source-over'; mx.globalAlpha=this.opac/100; mx.drawImage(this.sc,0,0); mx.restore(); this.dirty=true; Ed.draw(); },
@@ -1254,6 +1258,9 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   async saveSticker(){ await withBusy('Saving sticker…',async()=>{ const t=trimAlpha(this.subjectCanvas()); if(!t){ toast('Nothing left to save — restore some of the photo first.'); return; }
     const s=scaledCopy(t,1024); const blob=await new Promise(r=>s.toBlob(r,'image/png')); await StickerDB.add(blob); toast((await StickerDB.persistent())?'Saved to My Stickers ✓':'Saved for this session (storage unavailable)'); }); },
   async exportPng(){ await withBusy('Rendering cutout…',async()=>{ const full=runOps(Ed.srcFull,Ed.ops()); const c=opCutout(full,{mask:this.mask,feather:this.feather,bg:{mode:'none'}}); await Exporter.open(c,{alpha:true,fmt:'png',base:'cutout'}); }); },
+  // Paintbrush confirm: keep only what was painted, crop everything else
+  // out (trim to the selection's bounding box) and export a transparent PNG.
+  async confirmSelect(){ await withBusy('Rendering cutout…',async()=>{ const full=runOps(Ed.srcFull,Ed.ops()); const c=opCutout(full,{mask:this.mask,feather:this.feather,bg:{mode:'none'}}); const t=trimAlpha(c); if(!t){ toast('Paint the subject first — nothing is selected yet.'); return; } await Exporter.open(t,{alpha:true,fmt:'png',base:'cutout'}); }); },
 },BrushMixin);
 
 /* ---------- Konva layer tools: Text, Stickers, Add Photo ---------- */
