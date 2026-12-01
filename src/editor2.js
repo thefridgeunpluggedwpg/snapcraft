@@ -17,6 +17,12 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
     const mk=(m,n,ic)=>{ const c=chip(n,{icon:ic,sel:this.mode===m,key:m,onclick:()=>{ selectIn(tools,c); this.mode=m; lrow.classList.toggle('hidden',m!=='lasso'); brushBox.classList.toggle('hidden',m==='lasso'); }}); tools.append(c); };
     mk('select','Paintbrush','brush'); mk('erase','Erase','eraser'); mk('restore','Restore','restore'); mk('lasso','Lasso','lasso');
     tools.append(chip('Invert',{icon:'invert',onclick:()=>this.invert()}), chip('Reset',{icon:'reset',onclick:()=>this.reset()}));
+    /* Offset + Preview live in the tools row (not the view row below the
+       fold): on desktop they must be reachable without scrolling the panel,
+       and they are view toggles, not a second row of their own. */
+    tools.append(
+      chip('Offset',{icon:'target',sel:this.offset,onclick:e=>{ this.offset=!this.offset; e.currentTarget.classList.toggle('sel',this.offset); }}),
+      chip('Preview',{icon:'eye',sel:this.vmode==='preview',onclick:e=>{ this.vmode=this.vmode==='preview'?'overlay':'preview'; e.currentTarget.classList.toggle('sel',this.vmode==='preview'); Ed.draw(); }}));
     const lrow=h('div',{class:'row scroll'+(this.mode==='lasso'?'':' hidden')});
     [['keep','Keep inside'],['add','Add area'],['cut','Cut area']].forEach(([m,n])=>{ const c=chip(n,{sel:this.lmode===m,onclick:()=>{ selectIn(lrow,c); this.lmode=m; }}); lrow.append(c); });
     const brushBox=h('div',{class:this.mode==='lasso'?'hidden':''},
@@ -25,8 +31,6 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
     const confirmRow=h('div',{class:'row'}, h('button',{class:'chip primary',style:'flex:1;justify-content:center',onclick:()=>this.confirmSelect(),html:icon('check')+'Confirm selection · Export PNG'}));
     p.append(tools,lrow,brushBox,confirmRow,h('div',{class:'meta'},'Paintbrush paints the subject bright red. Erase trims the edges. Confirm exports just the cutout as a transparent PNG.'));
     const vrow=h('div',{class:'row scroll'},
-      chip('Offset',{icon:'target',sel:this.offset,onclick:e=>{ this.offset=!this.offset; e.currentTarget.classList.toggle('sel',this.offset); }}),
-      chip('Preview',{icon:'eye',sel:this.vmode==='preview',onclick:e=>{ this.vmode=this.vmode==='preview'?'overlay':'preview'; e.currentTarget.classList.toggle('sel',this.vmode==='preview'); Ed.draw(); }}),
       ...this.zoomChips());
     p.append(vrow); fillIcons(p); Ed.updToolUndo();
   },

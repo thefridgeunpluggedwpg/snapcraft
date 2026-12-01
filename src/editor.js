@@ -83,7 +83,9 @@ Ed.drawNow=function(){
 };
 Ed.hint=(s)=>{ const e=$('#edHint'); e.textContent=s||''; e.style.display=s?'block':'none'; };
 Ed.startTool=async function(T){
-  if(!Ed.cur) return; const t=Object.assign(Object.create(T),{}); Ed.tool=t; Ed.display=null;
+  if(!Ed.cur) return; const t=Object.assign(Object.create(T),{});
+  if(Ed.tool) Ed.endTool(true); // switching tools discards the old tool first: its exit() clears its overlay (crop frame, Konva stage), otherwise it stays drawn on the photo with no way to dismiss it from the new tool's bar
+  Ed.tool=t; Ed.display=null;
   $('#edTop').classList.add('hidden'); $('#toolTop').classList.remove('hidden'); $('#tTitle').textContent=T.name;
   $('#tUndo').classList.toggle('hidden',!T.undo); $('#tRedo').classList.toggle('hidden',!T.undo);
   $('#edStrip').classList.add('hidden'); const p=$('#edPanel'); p.innerHTML=''; p.classList.add('on');
@@ -119,20 +121,58 @@ const CropTool={ id:'crop', name:'Crop', icon:'crop',
     const wrap=h('div',{style:'position:absolute;inset:0;background:#0a0a0c;z-index:2;padding:14px'}); const img=h('img',{src:this.url,style:'display:block;max-width:100%'}); wrap.append(img); Ed.stage.append(wrap); this.wrap=wrap;
     await new Promise(r=>{ img.onload=r; if(img.complete) r(); });
     this.cropper=new Cropper(img,{viewMode:1,autoCropArea:1,background:false,guides:true,center:true,movable:false,zoomable:true,rotatable:false,scalable:false,toggleDragModeOnDblclick:false,dragMode:'none',minCropBoxWidth:30,minCropBoxHeight:30,
-      crop:()=>this._onCrop(), cropend:()=>this._onCropEnd()});
+      cropstart:()=>this._onCropStart(), crop:()=>this._onCrop(), cropend:()=>this._onCropEnd()});
+    /* Remember the fit ratio from when Crop opened — Fit restores exactly this. */
+    const cv0=this.cropper.getCanvasData();
+    this._fitRatio=cv0&&cv0.naturalWidth?cv0.width/cv0.naturalWidth:1;
+    /* Zoom in ONCE on open so the crop area is close up from the start. */
+    this._openZoomT=setTimeout(()=>this.zoomToCropBox(),60);
     const rats=[['Free',NaN],['Original',Ed.cur.width/Ed.cur.height],['IG Post 1:1',1],['IG Portrait 4:5',4/5],['Story / TikTok 9:16',9/16],['FB Cover',820/312],['YouTube 16:9',16/9],['3:4',3/4],['4:3',4/3]];
     const row=h('div',{class:'row scroll'}); rats.forEach(([n,r],i)=>{ const c=chip(n,{sel:i===0,onclick:()=>{ selectIn(row,c); this.cropper.setAspectRatio(r); }}); row.append(c); }); p.append(row);
+    const fitRow=h('div',{class:'row'});
+    fitRow.append(chip('Fit full photo',{icon:'fit',onclick:()=>this.fitFullPhoto()}));
+    p.append(fitRow);
     let pend=null;
     p.append(slider('Straighten',-45,45,0,v=>{ this.angle=v; clearTimeout(pend); pend=setTimeout(()=>this.straighten(),120); },null,v=>v+'°'));
-    p.append(h('div',{class:'meta'},'Drag the corners or edges · drag inside to move · zooms into the crop box'));
+    p.append(h('div',{class:'meta'},'Drag the corners or edges · drag inside to move · zooms in once on open · Fit shows the full photo'));
   },
-  /* Zoom the crop view into the crop box so the owner can see what they are
-     cropping up close. Runs shortly after the box stops changing (debounced,
-     so it never fights a drag in progress) and immediately on release.
-     Cropper fires a `crop` event for our own zoomTo too (via output()), so
-     _zooming guards the loop. Zoom is centred on the crop box. */
-  _onCrop(){ if(this._zooming) return; clearTimeout(this._cropZoomT); this._cropZoomT=setTimeout(()=>this.zoomToCropBox(),180); },
-  _onCropEnd(){ clearTimeout(this._cropZoomT); this.zoomToCropBox(); },
+  /* Crop zoom — zoom in ONCE and then hold still. The v6 behaviour re-zoomed
+     on every drag change (debounced crop event + cropend), so the view kept
+     jumping under the owner's finger while dragging — worse than no zoom.
+     Now:
+     - _onCrop (during a drag) does nothing: the view never moves while a
+       handle/edge is being dragged or the box is being moved.
+     - _onCropStart records the box at drag start; _onCropEnd re-zooms only
+       if the box changed a lot: size changed by more than 25%, or the box
+       moved mostly out of view (less than half of it visible).
+     - fitFullPhoto() is the way back: restores the fit ratio from when Crop
+       opened, so he is never stuck zoomed in.
+     Cropper fires a `crop` event for our own zoomTo too, so _zooming guards
+     the loop, and _onCropEnd ignores a release that our own zoom caused. */
+  _onCrop(){ /* hold still during a drag — never re-zoom under a drag */ clearTimeout(this._cropZoomT); },
+  _onCropStart(){ const cp=this.cropper; this._dragBox=cp?{...cp.getCropBoxData()}:null; },
+  _onCropEnd(){ clearTimeout(this._cropZoomT); if(this._zooming) return;
+    const cp=this.cropper, start=this._dragBox; this._dragBox=null;
+    if(!cp||!start||!start.width) return;
+    const box=cp.getCropBoxData(); if(!box||!box.width) return;
+    const sizeCh=Math.max(Math.abs(box.width/start.width-1), Math.abs(box.height/start.height-1));
+    const cont=cp.getContainerData();
+    let outOfView=false;
+    if(cont){ const ox=Math.max(0,Math.min(box.left+box.width,cont.width)-Math.max(box.left,0));
+      const oy=Math.max(0,Math.min(box.top+box.height,cont.height)-Math.max(box.top,0));
+      outOfView=(ox*oy)<0.5*box.width*box.height; }
+    if(sizeCh>0.25||outOfView) this.zoomToCropBox();
+  },
+  fitFullPhoto(){
+    const cp=this.cropper; if(!cp||this._zooming) return;
+    const cont=cp.getContainerData(), cv=cp.getCanvasData();
+    if(!cont||!cv||!cv.naturalWidth) return;
+    const cur=cv.width/cv.naturalWidth, target=this._fitRatio||1;
+    if(cur<=target*1.03) return; /* already fit (or closer) — nothing to do */
+    this._zooming=true;
+    cp.zoomTo(target,{x:cv.left+cv.width/2, y:cv.top+cv.height/2});
+    setTimeout(()=>{ this._zooming=false; },400);
+  },
   zoomToCropBox(){
     const cp=this.cropper; if(!cp||this._zooming) return;
     const cont=cp.getContainerData(), box=cp.getCropBoxData(), cv=cp.getCanvasData();
@@ -151,7 +191,7 @@ const CropTool={ id:'crop', name:'Crop', icon:'crop',
   apply(){ const d=this.cropper.getData(true); const iw=Ed.cur.width, ih=Ed.cur.height; const r={x:clamp(d.x/iw,0,1),y:clamp(d.y/ih,0,1),w:clamp(d.width/iw,0,1),h:clamp(d.height/ih,0,1)};
     const ops=[]; if(this.angle) ops.push({t:'rot',q:0,fh:false,fv:false,angle:this.angle});
     if(!(r.x<0.001&&r.y<0.001&&r.w>0.999&&r.h>0.999)) ops.push({t:'crop',...r}); return ops.length?ops:null; },
-  exit(){ clearTimeout(this._cropZoomT); this._zooming=false; this.cropper&&this.cropper.destroy(); this.wrap&&this.wrap.remove(); URL.revokeObjectURL(this.url); },
+  exit(){ clearTimeout(this._cropZoomT); clearTimeout(this._openZoomT); this._zooming=false; this._dragBox=null; this.cropper&&this.cropper.destroy(); this.wrap&&this.wrap.remove(); URL.revokeObjectURL(this.url); },
 };
 const RotateTool={ id:'rotate', name:'Rotate', icon:'rotate',
   enter(p){ this.s={q:0,fh:false,fv:false,angle:0}; const upd=()=>{ Ed.display=opRotate(Ed.cur,this.s); Ed.draw(); };

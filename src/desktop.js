@@ -201,8 +201,9 @@ const Desk=(()=>{
 
   async function startDeskTool(T){
     if(T.id==='maskbrush' && (!cur()||!cur().maskPrev)){ toast('Add a layer mask first'); return; }
-    maskEdit = T.id==='maskbrush';
     if(!Ed.cur) return;
+    if(Ed.tool) endDeskTool(true); // switching tools discards the old tool first (exit + _revert): its overlay (crop frame, Konva stage) must not survive into the new tool's bar
+    maskEdit = T.id==='maskbrush';
     const t=Object.assign(Object.create(T),{}); Ed.tool=t; Ed.display=null;
     $('#edTop').classList.remove('hidden'); $('#toolTop').classList.add('hidden');
     const host=$('#deskOpts'); host.hidden=false; host.innerHTML='';

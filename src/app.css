@@ -179,6 +179,28 @@ button.th{background:none;border:0;padding:0;color:var(--color-muted);font:inher
 .seg[role=tablist] button{font-size:13px}
 @media (orientation:landscape) and (max-height:600px){ :root{--strip:72px} .tool{font-size:12px} .tool svg{width:26px;height:26px} .top{height:52px} }
 
+/* Portrait phones: the bottom panel was eating the screen — the Cutout panel
+   stacked to ~350px (~41% of an 844px-tall phone: 44px chips, three 44px
+   sliders, Confirm, hint), leaving the canvas barely half the screen.
+   Compact it so the canvas keeps most of the height: tighter chips and
+   slider rows, smaller paddings, and a hard 34vh cap with scroll as a
+   backstop. Landscape is untouched (its own blocks above still apply) and
+   desktop is untouched (desktop needs a fine pointer + 900px min-width, so
+   it never matches this block). */
+@media (orientation:portrait) and (max-width:899px){
+  .top{height:52px}
+  .panel{max-height:34vh;padding:var(--space-2xs) var(--space-sm) var(--space-3xs)}
+  .panel .chip{height:40px;font-size:13px;padding:0 var(--space-sm)}
+  .panel .row{margin:var(--space-3xs) 0}
+  .panel .sl{margin:var(--space-3xs) 0}
+  .panel .sl label,.panel .sl output{font-size:12px}
+  .panel input[type=range]{height:36px}
+  .panel input[type=range]::-webkit-slider-thumb{width:20px;height:26px;margin-top:calc(-1 * var(--space-xs) - var(--space-3xs))}
+  .panel input[type=range]::-moz-range-thumb{width:20px;height:26px}
+  .panel .sw{width:34px;height:34px}
+  .panel .meta{font-size:12px;margin:var(--space-3xs) 0}
+}
+
 .byline{color:var(--mut);margin:-var(--space-2xs) 0 0;font-size:13px;letter-spacing:.02em}
 #hInstall.bigbtn{border-style:dashed}
 #instSheet .meta{font-size:15px;line-height:1.45;color:var(--text)}
@@ -264,7 +286,7 @@ html.desktop #deskLayers .ly-head{
 }
 html.desktop #deskLayers .ly-keys{width:36px;height:36px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--color-rule-2)}
 html.desktop #deskLayers .ly-keys svg{width:20px;height:20px}
-html.desktop #deskLayers .ly-list{flex:1;overflow:auto;padding:var(--space-xs)}
+html.desktop #deskLayers .ly-list{flex:0 1 auto;min-height:0;overflow:auto;padding:var(--space-xs)} /* no flex-grow: with one layer the list stays one row tall and the Document block moves up under it, instead of ~300px of empty stretch; with many layers it shrinks and scrolls */
 html.desktop .ly-row{
 display:flex;align-items:center;gap:var(--space-xs);
 padding:var(--space-2xs) var(--space-xs);border:2px solid var(--color-rule);border-radius:8px;margin-bottom:var(--space-2xs);
