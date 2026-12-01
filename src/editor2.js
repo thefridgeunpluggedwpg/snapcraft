@@ -6,7 +6,7 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   canUndo(){ return this.step!=='edit'?[false,false]:[this.hi>0,this.hi<this.hist.length-1]; },
   enter(p){ const W=this.W=Ed.cur.width, H=this.H=Ed.cur.height;
     this.mask=cnv(W,H); const mx=this.mask.getContext('2d'); mx.fillStyle='#fff'; mx.fillRect(0,0,W,H);
-    this.base=cnv(W,H); this.workBase=cnv(W,H); this.sc=cnv(W,H); this.subj=cnv(W,H); this.dirty=true;
+    this.base=cnv(W,H); this.workBase=cnv(W,H); this.sc=cnv(W,H); this.subj=cnv(W,H); this.red=cnv(W,H); this.dirty=true;
     this.hist=[alphaOf(this.mask)]; this.hi=0; this.mode='select'; this.selectStarted=false; this.size=46; this.hard=70; this.opac=100; this.lmode='keep'; this.offset=false; this.vmode='overlay'; this.step='edit';
     this.clearPending=false; this.clearedThisStroke=false;
     this.bg={mode:'none',color:'#ffffff',blur:50,img:null}; this.feather=1; this.p=p; this.buildEdit();
@@ -23,7 +23,7 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
       slider('Size',4,160,this.size,v=>{ this.size=v; this.showSize=true; Ed.draw(); },()=>{ this.showSize=false; Ed.draw(); }),
       slider('Hardness',0,100,this.hard,v=>this.hard=v,null,v=>v+'%'), slider('Opacity',5,100,this.opac,v=>this.opac=v,null,v=>v+'%'));
     const confirmRow=h('div',{class:'row'}, h('button',{class:'chip primary',style:'flex:1;justify-content:center',onclick:()=>this.confirmSelect(),html:icon('check')+'Confirm selection · Export PNG'}));
-    p.append(tools,lrow,brushBox,confirmRow,h('div',{class:'meta'},'Paintbrush paints what to keep. Size and Opacity above control the brush. Confirm crops everything else out and saves it as a transparent PNG.'));
+    p.append(tools,lrow,brushBox,confirmRow,h('div',{class:'meta'},'Paintbrush paints the subject bright red. Erase trims the edges. Confirm exports just the cutout as a transparent PNG.'));
     const vrow=h('div',{class:'row scroll'},
       chip('Offset',{icon:'target',sel:this.offset,onclick:e=>{ this.offset=!this.offset; e.currentTarget.classList.toggle('sel',this.offset); }}),
       chip('Preview',{icon:'eye',sel:this.vmode==='preview',onclick:e=>{ this.vmode=this.vmode==='preview'?'overlay':'preview'; e.currentTarget.classList.toggle('sel',this.vmode==='preview'); Ed.draw(); }}),
@@ -92,10 +92,18 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   down(p,ps){ this.brushDown(p,ps); }, move(p,ps){ this.brushMove(p,ps); }, up(p,ps,c){ this.brushUp(p,ps,c); },
   paint(x,R){
     if(this.step==='bg'){ checker(x,R.x,R.y,R.w,R.h); x.drawImage(this.bgPrev||Ed.cur,R.x,R.y,R.w,R.h); return; }
-    if(this.dirty){ const s=this.subj.getContext('2d'); s.save(); s.globalCompositeOperation='copy'; s.drawImage(Ed.cur,0,0); s.globalCompositeOperation='destination-in'; s.drawImage(this.mask,0,0); s.restore(); this.dirty=false; }
+    if(this.dirty){
+      const s=this.subj.getContext('2d'); s.save(); s.globalCompositeOperation='copy'; s.drawImage(Ed.cur,0,0); s.globalCompositeOperation='destination-in'; s.drawImage(this.mask,0,0); s.restore();
+      /* Bright red selection highlight, rebuilt with the subject: solid red
+         masked to the selection. The old code drew the whole photo at 0.32
+         alpha here instead — a faint wash that greyed the checkerboard and
+         pinked the subject without ever reading as a selection. */
+      const r=this.red.getContext('2d'); r.save(); r.globalCompositeOperation='copy'; r.fillStyle='#ff2020'; r.fillRect(0,0,this.W,this.H); r.globalCompositeOperation='destination-in'; r.drawImage(this.mask,0,0); r.restore();
+      this.dirty=false;
+    }
     checker(x,R.x,R.y,R.w,R.h,Math.max(8,12*Ed.view.z/2));
-    if(this.vmode==='overlay'){ x.globalAlpha=.32; x.drawImage(Ed.cur,R.x,R.y,R.w,R.h); x.globalAlpha=1; }
     x.drawImage(this.subj,R.x,R.y,R.w,R.h);
+    if(this.vmode==='overlay'){ x.save(); x.globalAlpha=.55; x.drawImage(this.red,R.x,R.y,R.w,R.h); x.restore(); }
   },
   overlay(x,R){ if(this.step!=='edit') return;
     if(this.lasso&&this.lasso.length>1){ x.lineWidth=2.5; x.lineJoin='round'; const path=()=>{ x.beginPath(); this.lasso.forEach((q,i)=>{ const X=R.x+q[0]*R.s,Y=R.y+q[1]*R.s; i?x.lineTo(X,Y):x.moveTo(X,Y); }); };

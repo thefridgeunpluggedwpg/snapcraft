@@ -118,18 +118,40 @@ const CropTool={ id:'crop', name:'Crop', icon:'crop',
     const blob=await new Promise(r=>Ed.cur.toBlob(r,'image/png')); this.url=URL.createObjectURL(blob);
     const wrap=h('div',{style:'position:absolute;inset:0;background:#0a0a0c;z-index:2;padding:14px'}); const img=h('img',{src:this.url,style:'display:block;max-width:100%'}); wrap.append(img); Ed.stage.append(wrap); this.wrap=wrap;
     await new Promise(r=>{ img.onload=r; if(img.complete) r(); });
-    this.cropper=new Cropper(img,{viewMode:1,autoCropArea:1,background:false,guides:true,center:true,movable:false,zoomable:false,rotatable:false,scalable:false,toggleDragModeOnDblclick:false,dragMode:'none',minCropBoxWidth:30,minCropBoxHeight:30});
+    this.cropper=new Cropper(img,{viewMode:1,autoCropArea:1,background:false,guides:true,center:true,movable:false,zoomable:true,rotatable:false,scalable:false,toggleDragModeOnDblclick:false,dragMode:'none',minCropBoxWidth:30,minCropBoxHeight:30,
+      crop:()=>this._onCrop(), cropend:()=>this._onCropEnd()});
     const rats=[['Free',NaN],['Original',Ed.cur.width/Ed.cur.height],['IG Post 1:1',1],['IG Portrait 4:5',4/5],['Story / TikTok 9:16',9/16],['FB Cover',820/312],['YouTube 16:9',16/9],['3:4',3/4],['4:3',4/3]];
     const row=h('div',{class:'row scroll'}); rats.forEach(([n,r],i)=>{ const c=chip(n,{sel:i===0,onclick:()=>{ selectIn(row,c); this.cropper.setAspectRatio(r); }}); row.append(c); }); p.append(row);
     let pend=null;
     p.append(slider('Straighten',-45,45,0,v=>{ this.angle=v; clearTimeout(pend); pend=setTimeout(()=>this.straighten(),120); },null,v=>v+'°'));
-    p.append(h('div',{class:'meta'},'Drag the corners or edges · drag inside to move'));
+    p.append(h('div',{class:'meta'},'Drag the corners or edges · drag inside to move · zooms into the crop box'));
+  },
+  /* Zoom the crop view into the crop box so the owner can see what they are
+     cropping up close. Runs shortly after the box stops changing (debounced,
+     so it never fights a drag in progress) and immediately on release.
+     Cropper fires a `crop` event for our own zoomTo too (via output()), so
+     _zooming guards the loop. Zoom is centred on the crop box. */
+  _onCrop(){ if(this._zooming) return; clearTimeout(this._cropZoomT); this._cropZoomT=setTimeout(()=>this.zoomToCropBox(),180); },
+  _onCropEnd(){ clearTimeout(this._cropZoomT); this.zoomToCropBox(); },
+  zoomToCropBox(){
+    const cp=this.cropper; if(!cp||this._zooming) return;
+    const cont=cp.getContainerData(), box=cp.getCropBoxData(), cv=cp.getCanvasData();
+    if(!cont||!cont.width||!box||!box.width||!cv||!cv.naturalWidth) return;
+    const fill=0.9; /* crop box should fill ~90% of the limiting container side */
+    const cur=Math.min(box.width/cont.width, box.height/cont.height);
+    if(cur>=fill) return; /* already close up — never zoom out */
+    const curRatio=cv.width/cv.naturalWidth;
+    const target=Math.min(curRatio*(fill/cur), 12); /* cap the zoom */
+    if(target<=curRatio*1.03) return; /* negligible change — avoid jitter */
+    this._zooming=true;
+    cp.zoomTo(target,{x:box.left+box.width/2, y:box.top+box.height/2});
+    setTimeout(()=>{ this._zooming=false; },400);
   },
   async straighten(){ const c=this.angle?opRotate(Ed.cur,{q:0,angle:this.angle}):Ed.cur; const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9)); const old=this.url; this.url=URL.createObjectURL(blob); this.cropper.replace(this.url,true); setTimeout(()=>URL.revokeObjectURL(old),1000); },
   apply(){ const d=this.cropper.getData(true); const iw=Ed.cur.width, ih=Ed.cur.height; const r={x:clamp(d.x/iw,0,1),y:clamp(d.y/ih,0,1),w:clamp(d.width/iw,0,1),h:clamp(d.height/ih,0,1)};
     const ops=[]; if(this.angle) ops.push({t:'rot',q:0,fh:false,fv:false,angle:this.angle});
     if(!(r.x<0.001&&r.y<0.001&&r.w>0.999&&r.h>0.999)) ops.push({t:'crop',...r}); return ops.length?ops:null; },
-  exit(){ this.cropper&&this.cropper.destroy(); this.wrap&&this.wrap.remove(); URL.revokeObjectURL(this.url); },
+  exit(){ clearTimeout(this._cropZoomT); this._zooming=false; this.cropper&&this.cropper.destroy(); this.wrap&&this.wrap.remove(); URL.revokeObjectURL(this.url); },
 };
 const RotateTool={ id:'rotate', name:'Rotate', icon:'rotate',
   enter(p){ this.s={q:0,fh:false,fv:false,angle:0}; const upd=()=>{ Ed.display=opRotate(Ed.cur,this.s); Ed.draw(); };

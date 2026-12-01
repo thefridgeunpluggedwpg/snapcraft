@@ -100,6 +100,7 @@ THE SOFTWARE.
 /* Hallmark · owner rule: no purple, no pink, no lavender · accent is warm neutral white */
 /* Hallmark · note 49: bigbtn labels are long by design (action + sublabel); fixed with white-space:nowrap on .bigbtn and ellipsis on the label span */
 /* Hallmark · redesign: restyle · 2026-12-01 · controls only (owner: "too simple looking with the circles") · slider thumb is a 22x30 pill with a 2px accent grip line, track fill meets the thumb centre (--p from the thumb-centre formula in core.js), chips 44px pills with a selected accent spine, swatches get a difference-blend check when selected, Confirm/Export PNG are the filled primary · layout, theme and wiring unchanged */
+/* Hallmark · follow-up 2 · 2026-12-01 · update banner #updBar only (token spacing/radius/colours, no new surface, no shadow) · Crop zoom lives in Cropper, not in this file */
 :root{
  color-scheme:dark;
  --strip:84px;
@@ -219,6 +220,8 @@ input[type=range]::-moz-range-thumb{width:22px;height:30px;border-radius:11px;ba
 .meta{color:var(--mut);font-size:13px;margin:var(--space-xs) 0}
 #toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:var(--color-paper-3);border:1px solid var(--color-rule);padding:var(--space-xs) var(--space-md);border-radius:var(--radius-card);z-index:40;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:86vw;text-align:center}
 #toast.on{opacity:1}
+#updBar{position:absolute;left:50%;bottom:calc(var(--space-2xl) + var(--space-xl) + var(--space-md));transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-sm);background:var(--color-paper-2);border:1px solid var(--color-rule-2);padding:var(--space-xs) var(--space-sm);border-radius:var(--radius-card);z-index:45;font-size:14px;white-space:nowrap;max-width:92vw}
+#updBar button{background:transparent;border:1px solid var(--color-accent);color:var(--color-accent);font-weight:700;padding:var(--space-2xs) var(--space-sm);border-radius:var(--radius-pill);min-height:44px}
 #busy{position:absolute;inset:0;background:color-mix(in oklab, var(--color-paper-3) 88%, transparent);z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;gap:var(--space-sm);font-size:15px}
 #busy.on{display:flex}
 .spin{width:44px;height:44px;border-radius:50%;border:4px solid var(--color-rule);border-top-color:var(--color-accent);animation:sp 0.8s linear infinite}
@@ -500,6 +503,7 @@ html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:te
 <input type="file" id="fileCam" accept="image/*" capture="environment" class="hidden">
 <input type="file" id="fileMany" accept="image/*" multiple class="hidden">
 <div id="toast"></div>
+<div id="updBar" class="hidden" role="status"><span>New version available</span><button id="updReload" type="button">Reload</button></div>
 <div id="busy"><div class="spin"></div><div id="busyMsg">Working…</div></div>
 
 <script>
@@ -1224,18 +1228,40 @@ const CropTool={ id:'crop', name:'Crop', icon:'crop',
     const blob=await new Promise(r=>Ed.cur.toBlob(r,'image/png')); this.url=URL.createObjectURL(blob);
     const wrap=h('div',{style:'position:absolute;inset:0;background:#0a0a0c;z-index:2;padding:14px'}); const img=h('img',{src:this.url,style:'display:block;max-width:100%'}); wrap.append(img); Ed.stage.append(wrap); this.wrap=wrap;
     await new Promise(r=>{ img.onload=r; if(img.complete) r(); });
-    this.cropper=new Cropper(img,{viewMode:1,autoCropArea:1,background:false,guides:true,center:true,movable:false,zoomable:false,rotatable:false,scalable:false,toggleDragModeOnDblclick:false,dragMode:'none',minCropBoxWidth:30,minCropBoxHeight:30});
+    this.cropper=new Cropper(img,{viewMode:1,autoCropArea:1,background:false,guides:true,center:true,movable:false,zoomable:true,rotatable:false,scalable:false,toggleDragModeOnDblclick:false,dragMode:'none',minCropBoxWidth:30,minCropBoxHeight:30,
+      crop:()=>this._onCrop(), cropend:()=>this._onCropEnd()});
     const rats=[['Free',NaN],['Original',Ed.cur.width/Ed.cur.height],['IG Post 1:1',1],['IG Portrait 4:5',4/5],['Story / TikTok 9:16',9/16],['FB Cover',820/312],['YouTube 16:9',16/9],['3:4',3/4],['4:3',4/3]];
     const row=h('div',{class:'row scroll'}); rats.forEach(([n,r],i)=>{ const c=chip(n,{sel:i===0,onclick:()=>{ selectIn(row,c); this.cropper.setAspectRatio(r); }}); row.append(c); }); p.append(row);
     let pend=null;
     p.append(slider('Straighten',-45,45,0,v=>{ this.angle=v; clearTimeout(pend); pend=setTimeout(()=>this.straighten(),120); },null,v=>v+'°'));
-    p.append(h('div',{class:'meta'},'Drag the corners or edges · drag inside to move'));
+    p.append(h('div',{class:'meta'},'Drag the corners or edges · drag inside to move · zooms into the crop box'));
+  },
+  /* Zoom the crop view into the crop box so the owner can see what they are
+     cropping up close. Runs shortly after the box stops changing (debounced,
+     so it never fights a drag in progress) and immediately on release.
+     Cropper fires a `crop` event for our own zoomTo too (via output()), so
+     _zooming guards the loop. Zoom is centred on the crop box. */
+  _onCrop(){ if(this._zooming) return; clearTimeout(this._cropZoomT); this._cropZoomT=setTimeout(()=>this.zoomToCropBox(),180); },
+  _onCropEnd(){ clearTimeout(this._cropZoomT); this.zoomToCropBox(); },
+  zoomToCropBox(){
+    const cp=this.cropper; if(!cp||this._zooming) return;
+    const cont=cp.getContainerData(), box=cp.getCropBoxData(), cv=cp.getCanvasData();
+    if(!cont||!cont.width||!box||!box.width||!cv||!cv.naturalWidth) return;
+    const fill=0.9; /* crop box should fill ~90% of the limiting container side */
+    const cur=Math.min(box.width/cont.width, box.height/cont.height);
+    if(cur>=fill) return; /* already close up — never zoom out */
+    const curRatio=cv.width/cv.naturalWidth;
+    const target=Math.min(curRatio*(fill/cur), 12); /* cap the zoom */
+    if(target<=curRatio*1.03) return; /* negligible change — avoid jitter */
+    this._zooming=true;
+    cp.zoomTo(target,{x:box.left+box.width/2, y:box.top+box.height/2});
+    setTimeout(()=>{ this._zooming=false; },400);
   },
   async straighten(){ const c=this.angle?opRotate(Ed.cur,{q:0,angle:this.angle}):Ed.cur; const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9)); const old=this.url; this.url=URL.createObjectURL(blob); this.cropper.replace(this.url,true); setTimeout(()=>URL.revokeObjectURL(old),1000); },
   apply(){ const d=this.cropper.getData(true); const iw=Ed.cur.width, ih=Ed.cur.height; const r={x:clamp(d.x/iw,0,1),y:clamp(d.y/ih,0,1),w:clamp(d.width/iw,0,1),h:clamp(d.height/ih,0,1)};
     const ops=[]; if(this.angle) ops.push({t:'rot',q:0,fh:false,fv:false,angle:this.angle});
     if(!(r.x<0.001&&r.y<0.001&&r.w>0.999&&r.h>0.999)) ops.push({t:'crop',...r}); return ops.length?ops:null; },
-  exit(){ this.cropper&&this.cropper.destroy(); this.wrap&&this.wrap.remove(); URL.revokeObjectURL(this.url); },
+  exit(){ clearTimeout(this._cropZoomT); this._zooming=false; this.cropper&&this.cropper.destroy(); this.wrap&&this.wrap.remove(); URL.revokeObjectURL(this.url); },
 };
 const RotateTool={ id:'rotate', name:'Rotate', icon:'rotate',
   enter(p){ this.s={q:0,fh:false,fv:false,angle:0}; const upd=()=>{ Ed.display=opRotate(Ed.cur,this.s); Ed.draw(); };
@@ -1426,7 +1452,7 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   canUndo(){ return this.step!=='edit'?[false,false]:[this.hi>0,this.hi<this.hist.length-1]; },
   enter(p){ const W=this.W=Ed.cur.width, H=this.H=Ed.cur.height;
     this.mask=cnv(W,H); const mx=this.mask.getContext('2d'); mx.fillStyle='#fff'; mx.fillRect(0,0,W,H);
-    this.base=cnv(W,H); this.workBase=cnv(W,H); this.sc=cnv(W,H); this.subj=cnv(W,H); this.dirty=true;
+    this.base=cnv(W,H); this.workBase=cnv(W,H); this.sc=cnv(W,H); this.subj=cnv(W,H); this.red=cnv(W,H); this.dirty=true;
     this.hist=[alphaOf(this.mask)]; this.hi=0; this.mode='select'; this.selectStarted=false; this.size=46; this.hard=70; this.opac=100; this.lmode='keep'; this.offset=false; this.vmode='overlay'; this.step='edit';
     this.clearPending=false; this.clearedThisStroke=false;
     this.bg={mode:'none',color:'#ffffff',blur:50,img:null}; this.feather=1; this.p=p; this.buildEdit();
@@ -1443,7 +1469,7 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
       slider('Size',4,160,this.size,v=>{ this.size=v; this.showSize=true; Ed.draw(); },()=>{ this.showSize=false; Ed.draw(); }),
       slider('Hardness',0,100,this.hard,v=>this.hard=v,null,v=>v+'%'), slider('Opacity',5,100,this.opac,v=>this.opac=v,null,v=>v+'%'));
     const confirmRow=h('div',{class:'row'}, h('button',{class:'chip primary',style:'flex:1;justify-content:center',onclick:()=>this.confirmSelect(),html:icon('check')+'Confirm selection · Export PNG'}));
-    p.append(tools,lrow,brushBox,confirmRow,h('div',{class:'meta'},'Paintbrush paints what to keep. Size and Opacity above control the brush. Confirm crops everything else out and saves it as a transparent PNG.'));
+    p.append(tools,lrow,brushBox,confirmRow,h('div',{class:'meta'},'Paintbrush paints the subject bright red. Erase trims the edges. Confirm exports just the cutout as a transparent PNG.'));
     const vrow=h('div',{class:'row scroll'},
       chip('Offset',{icon:'target',sel:this.offset,onclick:e=>{ this.offset=!this.offset; e.currentTarget.classList.toggle('sel',this.offset); }}),
       chip('Preview',{icon:'eye',sel:this.vmode==='preview',onclick:e=>{ this.vmode=this.vmode==='preview'?'overlay':'preview'; e.currentTarget.classList.toggle('sel',this.vmode==='preview'); Ed.draw(); }}),
@@ -1512,10 +1538,18 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   down(p,ps){ this.brushDown(p,ps); }, move(p,ps){ this.brushMove(p,ps); }, up(p,ps,c){ this.brushUp(p,ps,c); },
   paint(x,R){
     if(this.step==='bg'){ checker(x,R.x,R.y,R.w,R.h); x.drawImage(this.bgPrev||Ed.cur,R.x,R.y,R.w,R.h); return; }
-    if(this.dirty){ const s=this.subj.getContext('2d'); s.save(); s.globalCompositeOperation='copy'; s.drawImage(Ed.cur,0,0); s.globalCompositeOperation='destination-in'; s.drawImage(this.mask,0,0); s.restore(); this.dirty=false; }
+    if(this.dirty){
+      const s=this.subj.getContext('2d'); s.save(); s.globalCompositeOperation='copy'; s.drawImage(Ed.cur,0,0); s.globalCompositeOperation='destination-in'; s.drawImage(this.mask,0,0); s.restore();
+      /* Bright red selection highlight, rebuilt with the subject: solid red
+         masked to the selection. The old code drew the whole photo at 0.32
+         alpha here instead — a faint wash that greyed the checkerboard and
+         pinked the subject without ever reading as a selection. */
+      const r=this.red.getContext('2d'); r.save(); r.globalCompositeOperation='copy'; r.fillStyle='#ff2020'; r.fillRect(0,0,this.W,this.H); r.globalCompositeOperation='destination-in'; r.drawImage(this.mask,0,0); r.restore();
+      this.dirty=false;
+    }
     checker(x,R.x,R.y,R.w,R.h,Math.max(8,12*Ed.view.z/2));
-    if(this.vmode==='overlay'){ x.globalAlpha=.32; x.drawImage(Ed.cur,R.x,R.y,R.w,R.h); x.globalAlpha=1; }
     x.drawImage(this.subj,R.x,R.y,R.w,R.h);
+    if(this.vmode==='overlay'){ x.save(); x.globalAlpha=.55; x.drawImage(this.red,R.x,R.y,R.w,R.h); x.restore(); }
   },
   overlay(x,R){ if(this.step!=='edit') return;
     if(this.lasso&&this.lasso.length>1){ x.lineWidth=2.5; x.lineJoin='round'; const path=()=>{ x.beginPath(); this.lasso.forEach((q,i)=>{ const X=R.x+q[0]*R.s,Y=R.y+q[1]*R.s; i?x.lineTo(X,Y):x.moveTo(X,Y); }); };
@@ -2350,10 +2384,38 @@ window.addEventListener('DOMContentLoaded',()=>{
   $('#hStick').onclick=showStickers; $('#stClose').onclick=()=>$('#stSheet').classList.remove('on');
   $('#hFull').onclick=()=>{ const d=document.documentElement; if(document.fullscreenElement) document.exitFullscreen(); else (d.requestFullscreen||d.webkitRequestFullscreen||(()=>toast('Full screen not supported'))).call(d); };
   setupInstall();
-  if('serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(()=>{}); }
+  setupUpdates();
   document.addEventListener('gesturestart',e=>e.preventDefault());
   window.addEventListener('beforeunload',e=>{ if(Ed.di>0&&document.querySelector('#editor.on')){ e.preventDefault(); e.returnValue=''; } });
 });
+
+/* Update flow: the old code registered the worker fire-and-forget, so a new
+   version could install in the background while the running page kept showing
+   the old shell forever (and Android often resumes the app instead of a fresh
+   launch). Now: when a new worker finishes installing, show a "New version
+   available — Reload" banner; check for updates whenever the app becomes
+   visible, regains focus, and every 30 minutes. Reload is user-tapped only,
+   so it never throws away unsaved edits — the existing beforeunload guard
+   still asks first if the editor is dirty. */
+function setupUpdates(){
+  if(!('serviceWorker' in navigator)) return;
+  let shown=false;
+  const showBar=()=>{ if(shown) return; shown=true; const b=$('#updBar'); if(b) b.classList.remove('hidden'); };
+  const rb=$('#updReload');
+  if(rb) rb.onclick=()=>{ window.location.reload(); };
+  navigator.serviceWorker.register('./sw.js').then(reg=>{
+    const check=()=>reg.update().catch(()=>{});
+    reg.addEventListener('updatefound',()=>{
+      const nw=reg.installing; if(!nw) return;
+      nw.addEventListener('statechange',()=>{
+        if(nw.state==='installed' && navigator.serviceWorker.controller) showBar();
+      });
+    });
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) check(); });
+    window.addEventListener('focus',check);
+    setInterval(check, 30*60*1000);
+  }).catch(()=>{});
+}
 
 function isStandalone(){ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true; }
 function isIos(){ const ua=navigator.userAgent||''; return (/iPad|iPhone|iPod/.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)) && !window.MSStream; }

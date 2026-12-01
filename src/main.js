@@ -21,10 +21,38 @@ window.addEventListener('DOMContentLoaded',()=>{
   $('#hStick').onclick=showStickers; $('#stClose').onclick=()=>$('#stSheet').classList.remove('on');
   $('#hFull').onclick=()=>{ const d=document.documentElement; if(document.fullscreenElement) document.exitFullscreen(); else (d.requestFullscreen||d.webkitRequestFullscreen||(()=>toast('Full screen not supported'))).call(d); };
   setupInstall();
-  if('serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(()=>{}); }
+  setupUpdates();
   document.addEventListener('gesturestart',e=>e.preventDefault());
   window.addEventListener('beforeunload',e=>{ if(Ed.di>0&&document.querySelector('#editor.on')){ e.preventDefault(); e.returnValue=''; } });
 });
+
+/* Update flow: the old code registered the worker fire-and-forget, so a new
+   version could install in the background while the running page kept showing
+   the old shell forever (and Android often resumes the app instead of a fresh
+   launch). Now: when a new worker finishes installing, show a "New version
+   available — Reload" banner; check for updates whenever the app becomes
+   visible, regains focus, and every 30 minutes. Reload is user-tapped only,
+   so it never throws away unsaved edits — the existing beforeunload guard
+   still asks first if the editor is dirty. */
+function setupUpdates(){
+  if(!('serviceWorker' in navigator)) return;
+  let shown=false;
+  const showBar=()=>{ if(shown) return; shown=true; const b=$('#updBar'); if(b) b.classList.remove('hidden'); };
+  const rb=$('#updReload');
+  if(rb) rb.onclick=()=>{ window.location.reload(); };
+  navigator.serviceWorker.register('./sw.js').then(reg=>{
+    const check=()=>reg.update().catch(()=>{});
+    reg.addEventListener('updatefound',()=>{
+      const nw=reg.installing; if(!nw) return;
+      nw.addEventListener('statechange',()=>{
+        if(nw.state==='installed' && navigator.serviceWorker.controller) showBar();
+      });
+    });
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) check(); });
+    window.addEventListener('focus',check);
+    setInterval(check, 30*60*1000);
+  }).catch(()=>{});
+}
 
 function isStandalone(){ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true; }
 function isIos(){ const ua=navigator.userAgent||''; return (/iPad|iPhone|iPod/.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)) && !window.MSStream; }

@@ -135,3 +135,39 @@ accent-soft oklch(26% 0.01 80) · focus oklch(88% 0.015 80) · cool oklch(77% 0.
 cool-soft oklch(29% 0.05 245) · ok oklch(76% 0.15 150) · bad oklch(70% 0.17 25) ·
 display/body Host Grotesk 500/400 · outlier Atkinson Hyperlegible Mono ·
 radius card 10px, pill 6px · hairline 1px · no shadow.
+
+## Follow-up pass 2, 2026-12-01 (crop zoom + reliable updates, cache v6)
+- **Crop zooms in** · owner: "when you crop on something it should zoom in."
+  CropTool now zooms the Cropper view into the crop box: after the box stops
+  changing (180ms debounce, so it never fights a drag) and immediately on
+  release, `zoomToCropBox()` zooms (pivot = box centre, cap 12x) until the box
+  fills ~90% of the limiting container side; already close up means no zoom
+  out. `zoomable` flipped false -> true, so pinch/wheel zoom also works inside
+  Crop. The crop UI is a Cropper.js DOM overlay on top of the Ed canvas, so
+  the zoom goes through Cropper's `zoomTo`, not `Ed.view` (zooming Ed.view
+  would zoom the hidden canvas behind the overlay). Cropper fires a `crop`
+  event for our own zoomTo too, so a `_zooming` flag guards the loop.
+  Ratios, Straighten and the crop-apply path are unchanged; `getData()` is in
+  image coordinates, so the zoom cannot change the crop result. On exit the
+  overlay is destroyed and Ed.view was never touched, so the normal fit view
+  is already there. Layers stay separate through a crop (pass 1 remap).
+- **Stale PWA fixed** · owner saw "nothing has changed" on his phone while v5
+  was live on the server. Root causes: (1) the worker was cache-first for
+  navigations, so the first launch after a deploy served the stale shell while
+  the new worker installed in the background; (2) the app registered the
+  worker fire-and-forget — no updatefound handling, no `reg.update()` calls —
+  so a running/resumed PWA never learned a new version existed and never
+  reloaded (Android often resumes the app from recents instead of a fresh
+  launch); (3) install was one atomic addAll, so a single failed asset could
+  block activation of a new worker entirely. Fixes: navigations are now
+  network-first (4s timeout, then cached shell), other assets stay
+  cache-first; install caches the shell first with per-asset fallback and
+  icons best-effort, skipWaiting always runs; the app now watches for updates
+  (`updatefound` + `reg.update()` on visibility/focus/30-min interval) and
+  shows a "New version available — Reload" banner (`#updBar`, token styling,
+  user-tapped reload only, so the beforeunload unsaved-edits guard still
+  protects a dirty editor). Offline still works via the cached shell.
+- **Verification** · `node --check` on changed JS; crop-zoom math checked by
+  hand (fill 0.9 on the limiting side, pivot = box centre, cap 12x, no-op when
+  the box is already the whole image); SW logic reviewed against the v5
+  failure modes above. Sloplint static sweep to be run before push.
