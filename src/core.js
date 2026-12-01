@@ -496,7 +496,18 @@ const StickerDB=(()=>{
     persistent: async()=>!!(await open()),
   };
 })();
-async function blobToCanvas(blob){ const b=await createImageBitmap(blob); const c=cnv(b.width,b.height); c.getContext('2d').drawImage(b,0,0); b.close&&b.close(); return c; }
+async function blobToCanvas(blob){
+  // createImageBitmap is Safari 15+. On older Safari fall back to an <img>
+  // over an object URL so photos still load on an ancient Mac.
+  if(typeof createImageBitmap==='function'){
+    try{ const b=await createImageBitmap(blob); const c=cnv(b.width,b.height); c.getContext('2d').drawImage(b,0,0); b.close&&b.close(); return c; }catch(e){ /* fall through to <img> */ }
+  }
+  const url=URL.createObjectURL(blob);
+  try{
+    const img=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('Could not read that photo')); i.src=url; });
+    const c=cnv(img.naturalWidth,img.naturalHeight); c.getContext('2d').drawImage(img,0,0); return c;
+  } finally { URL.revokeObjectURL(url); }
+}
 function trimAlpha(c){ // crop to non-transparent bbox
   const x=c.getContext('2d',{willReadFrequently:true}); const d=x.getImageData(0,0,c.width,c.height).data; let x0=c.width,y0=c.height,x1=-1,y1=-1;
   for(let y=0;y<c.height;y++) for(let xx=0;xx<c.width;xx++){ if(d[(y*c.width+xx)*4+3]>8){ if(xx<x0)x0=xx; if(xx>x1)x1=xx; if(y<y0)y0=y; if(y>y1)y1=y; } }
@@ -505,7 +516,37 @@ function trimAlpha(c){ // crop to non-transparent bbox
 
 /* ---------- export sheet ---------- */
 const Exporter=(()=>{
-  let canvas=null, fmt='jpg', url=null, blob=null, base='photopixel', q=0.93;
+  let canvas=null, orig=null, fmt='jpg', url=null, blob=null, base='photopixel', q=0.93;
+  // High-res export (desktop): Original / 2× / 4×. The working canvas tops out
+  // at 2048px on the long edge, so 4× is real for smaller photos and is capped
+  // at a 4K long edge / ~16.7 MP so a big export cannot OOM the tab — that cap
+  // is what keeps this safe on old hardware. Mobile has no size picker and
+  // always exports at Original (1×).
+  let scaleReq=1, scaleCapped=false, scaleFellBack=false;
+  const MAX_EDGE=4096, MAX_MP=16.7;
+  function effScale(c,req){
+    let s=req; const le=Math.max(c.width,c.height);
+    if(le*s>MAX_EDGE) s=MAX_EDGE/le;
+    const maxS=Math.sqrt(MAX_MP/(c.width*c.height/1e6));
+    if(s>maxS) s=maxS;
+    return Math.max(1,Math.floor(s*100)/100);
+  }
+  function applyScale(){
+    scaleFellBack=false;
+    const s=effScale(orig,scaleReq); scaleCapped=s<scaleReq;
+    if(s>1){ const sc=cnv(Math.round(orig.width*s),Math.round(orig.height*s)); const x=sc.getContext('2d'); x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high'; x.drawImage(orig,0,0,sc.width,sc.height); canvas=sc; }
+    else canvas=orig;
+  }
+  async function safeEncode(){
+    try{ await encode(); }
+    catch(e){
+      // canvas.toBlob returns null (or throws) when the device cannot encode
+      // a canvas that big — old Safari included. Fall back to Original (1×)
+      // and say so, instead of failing the export.
+      if(scaleReq>1){ scaleReq=1; const b1=$('#exSize [data-s="1"]'); if(b1) selectIn($('#exSize'),b1); applyScale(); scaleFellBack=true; await encode(); toast('That size was too big for this device — exported at original size.'); }
+      else throw e;
+    }
+  }
   const stamp=()=>{ const d=new Date(),p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
   async function encode(){
     if(url) URL.revokeObjectURL(url);
@@ -515,14 +556,21 @@ const Exporter=(()=>{
     url=URL.createObjectURL(blob); const name=`${base}-${stamp()}.${fmt}`;
     const a=$('#exDl'); a.href=url; a.download=name; a.dataset.name=name; $('#exPrev').src=url;
     const mb=blob.size/1048576; $('#exMeta').textContent=`${canvas.width} × ${canvas.height} px · file size ${mb>=1?mb.toFixed(2)+' MB':Math.round(blob.size/1024)+' KB'} · ${fmt.toUpperCase()}${fmt==='jpg'?' · quality '+({0.6:'Low',0.8:'Medium',0.93:'High'}[q]):''}`;
+    const n=$('#exSizeNote');
+    if(n) n.textContent = scaleFellBack
+      ? 'That size was too big for this device — exported at original size.'
+      : scaleCapped
+      ? `Exporting ${canvas.width} × ${canvas.height} px — capped at 4K long edge (4096 px) so the export stays safe on this device.`
+      : (scaleReq>1 ? `Exporting ${canvas.width} × ${canvas.height} px (${scaleReq}×).` : `Export size: full working resolution (${canvas.width} × ${canvas.height} px). 2× and 4× upscale for print and big screens.`);
     window.__lastExport={w:canvas.width,h:canvas.height,type:blob.type,size:blob.size,name,q}; $('#exQ').classList.toggle('hidden',fmt!=='jpg');
   }
   function init(){
-    $('#exFmt').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exFmt'),b); fmt=b.dataset.f; withBusy('Encoding…',encode); });
-    $('#exQ').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exQ'),b); q=+b.dataset.q; withBusy('Encoding…',encode); });
+    $('#exFmt').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exFmt'),b); fmt=b.dataset.f; withBusy('Encoding…',safeEncode); });
+    $('#exQ').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exQ'),b); q=+b.dataset.q; withBusy('Encoding…',safeEncode); });
+    const sz=$('#exSize'); if(sz) sz.querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn(sz,b); scaleReq=+b.dataset.s; withBusy('Encoding…',async()=>{ applyScale(); await safeEncode(); }); });
     $('#exClose').onclick=()=>{ $('#exSheet').classList.remove('on'); };
     $('#exShare').onclick=async()=>{ try{ const f=new File([blob],$('#exDl').dataset.name,{type:blob.type}); if(navigator.canShare&&navigator.canShare({files:[f]})) await navigator.share({files:[f],title:'PhotoPixel'}); else toast('Sharing isn’t available here — use Download.'); }catch(e){ if(e.name!=='AbortError') toast('Share failed: '+e.message); } };
   }
-  async function open(c, opts={}){ canvas=c; opts.onDone=opts.onDone||null; base=opts.base||'photopixel'; fmt=opts.fmt||(opts.alpha?'png':'jpg'); selectIn($('#exFmt'),$(`#exFmt [data-f=${fmt}]`)); await encode(); $('#exSheet').classList.add('on'); }
+  async function open(c, opts={}){ orig=c; canvas=c; opts.onDone=opts.onDone||null; base=opts.base||'photopixel'; fmt=opts.fmt||(opts.alpha?'png':'jpg'); selectIn($('#exFmt'),$(`#exFmt [data-f=${fmt}]`)); if(opts.scale) scaleReq=opts.scale; applyScale(); await safeEncode(); $('#exSheet').classList.add('on'); }
   return {init,open};
 })();

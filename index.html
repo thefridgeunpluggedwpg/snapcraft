@@ -117,6 +117,21 @@ THE SOFTWARE.
  --ease-out:cubic-bezier(0.16,1,0.3,1);--dur-micro:120ms;--dur-short:220ms;
  --bg:var(--color-paper);--panel:var(--color-paper-2);--panel2:var(--color-paper-3);--line:var(--color-rule);--text:var(--color-ink);--mut:var(--color-muted);--acc:var(--color-accent);--acc2:var(--color-cool);--ok:var(--color-ok);
 }
+/* Old-Safari fallback (dad's ancient Mac): the Console palette is oklch,
+ * which needs Safari 15.4+. Where oklch is unsupported, the same variables
+ * are redefined in plain sRGB hex so the app stays readable instead of
+ * rendering unstyled. color-mix() (Safari 16.2+) degrades gracefully by
+ * being ignored where unsupported — those are hover/active tints only. */
+@supports not (color: oklch(1% 0 0)){
+  :root{
+    --color-paper:#22242a;--color-paper-2:#2e3036;--color-paper-3:#1b1c20;
+    --color-ink:#f2f2f5;--color-ink-2:#d3d3da;--color-muted:#b0b0b8;
+    --color-rule:#484a51;--color-rule-2:#63656d;
+    --color-accent:#e6e2d8;--color-accent-ink:#22242a;--color-accent-soft:#3a382f;--color-focus:#e6e2d8;
+    --color-cool:#7aa7e0;--color-cool-soft:#2c3a4d;
+    --color-ok:#5fc98a;--color-ok-soft:#24382e;--color-bad:#e0705a;--color-bad-soft:#3d2a26;
+  }
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{overflow-x:clip}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--font-body);overscroll-behavior:none;user-select:none;-webkit-user-select:none;caret-color:var(--color-accent)}
@@ -130,6 +145,7 @@ input,textarea{font:inherit}
 .screen{position:absolute;inset:0;display:none;flex-direction:column}
 .screen.on{display:flex}
 /* home */
+.home-actions{display:contents}
 #home{align-items:center;justify-content:flex-start;padding:max(var(--space-lg),env(safe-area-inset-top)) var(--space-lg) var(--space-lg);gap:var(--space-md);overflow:auto;background:var(--bg)}
 .logo{display:flex;align-items:center;gap:var(--space-sm);margin-top:var(--space-lg)}
 .logo b{font-family:var(--font-display);font-weight:500;font-size:34px;letter-spacing:-.03em;color:var(--color-ink)}
@@ -153,7 +169,7 @@ input,textarea{font:inherit}
 .ib:disabled{opacity:.55;cursor:not-allowed;color:var(--color-muted)}
 .pill{height:40px;padding:0 var(--space-md);border-radius:var(--radius-pill);background:var(--color-accent);color:var(--color-accent-ink);font-weight:700;font-size:15px;display:flex;align-items:center;gap:var(--space-2xs)}
 .pill svg{width:20px;height:20px}
-.pill.ghost{background:var(--panel2)}
+.pill.ghost{background:var(--panel2);color:var(--color-ink)}
 /* stage */
 .stage{flex:1;position:relative;overflow:hidden;touch-action:none;background:var(--color-paper-3)}
 .stage canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}
@@ -383,18 +399,133 @@ html.desktop .keys-row, .keys-row{display:flex;align-items:center;justify-conten
 html.desktop #toast{bottom:48px}
 /* no text selection except fields; already set globally. keep inputs selectable */
 html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:text}
+
+/* ===== Desktop overhaul, 2026-12-01 (cache v7) · Console theme kept, no re-deal =====
+   Review findings (v6, 1919px): home was a 430px phone column in a wide window;
+   tool options bars clipped controls (hidden scrollbars, no wrap); Cancel read as
+   disabled (dark text on near-black — .pill.ghost now carries ink text, both
+   platforms); ~450px dead space in the Layers panel. Editor shell was already
+   pro and is not reworked wholesale. */
+
+/* --- desktop home: a real dashboard that uses the width --- */
+html.desktop #home{
+  display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  column-gap:var(--space-xl);align-items:start;justify-content:center;
+  max-width:1240px;width:100%;margin:0 auto;padding:var(--space-xl) var(--space-xl) var(--space-lg);
+}
+html.desktop #home .logo{grid-column:1;grid-row:1;margin-top:0}
+html.desktop #home .byline{grid-column:1;grid-row:2}
+html.desktop #home .tag{grid-column:1;grid-row:3;text-align:left;margin:0}
+html.desktop #home .home-actions{grid-column:1;grid-row:4;display:grid;grid-template-columns:1fr 1fr;gap:var(--space-sm);align-content:start;margin-top:var(--space-sm)}
+html.desktop #home .home-actions .bigbtn{max-width:none;width:100%;margin:0}
+html.desktop #home .homefoot{grid-column:1/-1;grid-row:5;margin-top:var(--space-lg);text-align:left}
+html.desktop #home .homefoot span{display:inline;margin-right:var(--space-md)}
+html.desktop #deskHome{grid-column:2;grid-row:1/5;display:flex;flex-direction:column;gap:var(--space-md);min-width:0}
+html.desktop .dh-card{background:var(--color-paper-2);border:1px solid var(--color-rule);border-radius:var(--radius-card);padding:var(--space-md);color:var(--color-ink-2)}
+html.desktop .dh-card h2{margin:0 0 var(--space-sm);font-size:14px;font-weight:700;letter-spacing:.02em;color:var(--color-ink-2);text-wrap:balance}
+html.desktop .dh-card .meta{margin:var(--space-2xs) 0 0}
+html.desktop .dh-stickers{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-2xs)}
+html.desktop .dh-stickers button{aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--color-paper-3);border:1px solid var(--color-rule-2);padding:0}
+/* aspect-ratio is Safari 15+; on older Safari give the thumbs a fixed height */
+@supports not (aspect-ratio:1){
+  html.desktop .dh-stickers button{height:64px}
+}
+html.desktop .dh-stickers img{width:100%;height:100%;object-fit:cover;display:block}
+html.desktop .dh-tools{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2xs);font-size:13px;color:var(--color-ink-2)}
+html.desktop .dh-tools li{display:flex;align-items:center;gap:var(--space-xs)}
+html.desktop .dh-tools svg{width:18px;height:18px;flex:none;color:var(--color-muted)}
+html.desktop .dh-keys{display:grid;gap:var(--space-2xs);font-size:13px;color:var(--color-ink-2)}
+html.desktop .dh-keys>div{display:flex;align-items:center;gap:var(--space-2xs)}
+html.desktop .dh-keys span{margin-left:auto;color:var(--color-muted)}
+html.desktop .dh-keys kbd{font:600 12px var(--font-outlier);background:var(--color-paper-3);border:1px solid var(--color-rule-2);border-radius:6px;padding:var(--space-3xs) var(--space-2xs);color:var(--color-ink)}
+@media (min-width:900px) and (max-width:1120px){
+  html.desktop #home{grid-template-columns:minmax(0,1fr) 280px;padding:var(--space-xl) var(--space-lg) var(--space-lg)}
+}
+@media (min-width:900px) and (max-width:1023px){
+  html.desktop #home{grid-template-columns:minmax(0,1fr)}
+  html.desktop #deskHome{grid-column:1;grid-row:5}
+  html.desktop #home .homefoot{grid-row:6}
+}
+
+/* --- desktop top bar: zoom controls --- */
+html.desktop .desk-zoom{display:flex;align-items:center;gap:var(--space-3xs);background:var(--color-paper-2);border:1px solid var(--color-rule-2);border-radius:8px;padding:var(--space-3xs);margin-right:var(--space-2xs)}
+html.desktop .desk-zoom button{min-width:36px;height:32px;padding:0 var(--space-xs);border-radius:6px;font-size:13px;font-weight:600;color:var(--color-ink-2);font-family:var(--font-outlier)}
+html.desktop .desk-zoom button:hover{background:var(--color-paper-3);color:var(--color-ink)}
+html.desktop .desk-zoom #dzPct{min-width:56px;color:var(--color-cool)}
+
+/* --- Layers panel: fill the dead space with a real Document block --- */
+html.desktop .ly-count{font-size:12px;color:var(--color-muted);font-family:var(--font-outlier)}
+html.desktop .ly-sec{font-size:11px;font-weight:700;color:var(--color-muted);padding:var(--space-xs) var(--space-sm) var(--space-3xs);flex:none;width:100%}
+html.desktop .ly-doc{border-top:1px solid var(--color-rule-2);flex:none}
+html.desktop .ly-doc-body{display:grid;gap:var(--space-2xs);padding:var(--space-2xs) var(--space-sm) var(--space-xs);font-size:12px;color:var(--color-ink-2)}
+html.desktop .ly-doc-body>div{display:flex;justify-content:space-between;gap:var(--space-sm)}
+html.desktop .ly-doc-body .k{color:var(--color-muted)}
+html.desktop .ly-doc-body .v{font-family:var(--font-outlier);text-align:right}
+html.desktop #stDirty.dirty{color:var(--color-bad)}
+html.desktop #stDirty.saved{color:var(--color-muted)}
+
+/* --- tool options bars: WRAP on desktop so every control is reachable ---
+   The bars were a single horizontal flex row of .row.scroll strips with hidden
+   scrollbars: chips were clipped ("Er", "Pre") and whole controls unreachable
+   (Crop 3:4/4:3, Adjust Fade/Sharpen/Blur/Vignette). On desktop the options
+   area now wraps to as many lines as the tool needs; the grid row grows. */
+html.desktop #deskOpts{max-height:190px;overflow-y:auto;overflow-x:hidden;align-items:flex-start}
+html.desktop #deskOpts .desk-opt-body{flex-wrap:wrap;align-content:flex-start;row-gap:var(--space-2xs);overflow:visible}
+html.desktop #deskOpts .desk-opt-body>.row.scroll,
+html.desktop #deskOpts .desk-opt-body>.thumbs{flex-wrap:wrap;overflow:visible;flex:1 1 100%;scrollbar-width:auto}
+html.desktop #deskOpts .desk-opt-body .sl{flex:1 1 260px;min-width:240px}
+html.desktop #deskOpts .desk-opt-body .seg{flex:0 1 auto}
+html.desktop #deskOpts .desk-opt-body .meta{flex:1 1 100%}
+html.desktop #deskOpts .desk-opt-body .row{flex:1 1 100%}
+html.desktop #deskOpts .desk-opt-body>div{display:flex;flex-wrap:wrap;gap:0 var(--space-md);flex:1 1 100%;align-items:center;min-width:0}
+html.desktop #deskOpts .desk-opt-acts{position:sticky;top:0;align-self:flex-start}
 </style>
 </head><body>
 <div id="home" class="screen on">
   <div class="logo"><svg width="52" height="52" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="13" fill="#22242a"/><g fill="#f2f2f5"><rect x="22" y="10" width="5" height="3"/><rect x="29" y="18" width="4" height="4"/><rect x="29" y="22" width="4" height="4"/><rect x="25" y="22" width="4" height="4"/><rect x="33" y="22" width="4" height="4"/><rect x="25" y="26" width="4" height="4"/><rect x="29" y="26" width="4" height="4"/><rect x="33" y="26" width="4" height="4"/><rect x="37" y="26" width="4" height="4"/><rect x="21" y="26" width="4" height="4"/><rect x="25" y="30" width="4" height="4"/><rect x="29" y="30" width="4" height="4"/><rect x="33" y="30" width="4" height="4"/><rect x="37" y="30" width="4" height="4"/><rect x="41" y="30" width="3" height="4"/><rect x="21" y="34" width="4" height="4"/><rect x="25" y="34" width="4" height="4"/><rect x="29" y="34" width="4" height="4"/><rect x="33" y="34" width="4" height="4"/><rect x="37" y="34" width="4" height="4"/><rect x="41" y="34" width="3" height="4"/></g><g fill="#9a9aa8"><rect x="13" y="22" width="4" height="4"/><rect x="17" y="18" width="4" height="4"/><rect x="21" y="18" width="4" height="4"/><rect x="13" y="26" width="4" height="4"/><rect x="17" y="22" width="4" height="4"/><rect x="17" y="26" width="4" height="4"/><rect x="9" y="30" width="4" height="4"/><rect x="13" y="30" width="4" height="4"/><rect x="17" y="30" width="4" height="4"/><rect x="9" y="34" width="4" height="4"/><rect x="13" y="34" width="4" height="4"/><rect x="17" y="34" width="4" height="4"/><rect x="5" y="34" width="4" height="4"/><rect x="5" y="38" width="4" height="3"/><rect x="9" y="38" width="4" height="3"/><rect x="13" y="38" width="4" height="3"/><rect x="17" y="38" width="4" height="3"/><rect x="21" y="38" width="4" height="3"/><rect x="25" y="38" width="4" height="3"/><rect x="29" y="38" width="4" height="3"/><rect x="33" y="38" width="4" height="3"/><rect x="37" y="38" width="4" height="3"/><rect x="41" y="38" width="3" height="3"/></g></svg><b>PhotoPixel</b></div>
   <p class="byline">by Hammer and Pixel Studios</p>
   <p class="tag">Photo editor and collage maker. Works offline. Nothing leaves your phone.</p>
+  <div class="home-actions">
   <button class="bigbtn primary" id="hEdit"><span data-i="photo"></span><span>Edit a Photo<small>Pick from your gallery</small></span></button>
   <button class="bigbtn" id="hCam"><span data-i="camera"></span><span>Take a Photo<small>Open the camera</small></span></button>
   <button class="bigbtn" id="hCollage"><span data-i="collage"></span><span>Make a Collage<small>Pick 2 to 9 photos</small></span></button>
   <button class="bigbtn" id="hStick"><span data-i="sticker"></span><span>My Stickers<small>Cutouts you saved</small></span></button>
   <button class="bigbtn" id="hFull"><span data-i="full"></span><span>Full screen</span></button>
   <button class="bigbtn hidden" id="hInstall"><span data-i="install"></span><span>Install PhotoPixel<small>Add it to your home screen</small></span></button>
+  </div>
+  <aside id="deskHome" class="desk-only" aria-label="PhotoPixel on desktop">
+    <div class="dh-card">
+      <h2>Your stickers</h2>
+      <div id="dhStickers" class="dh-stickers"></div>
+      <p class="meta" id="dhStickMeta">No stickers yet. Cut one out with Cutout, then Save sticker.</p>
+    </div>
+    <div class="dh-card">
+      <h2>In this editor</h2>
+      <ul class="dh-tools">
+        <li><span data-i="crop"></span>Crop, rotate, straighten</li>
+        <li><span data-i="cutout"></span>Cutout: Paintbrush first, bright red</li>
+        <li><span data-i="clone"></span>Clone, Healing Brush, Eraser</li>
+        <li><span data-i="layer"></span>Layers with masks on desktop</li>
+        <li><span data-i="fx"></span>13 effects, 11 adjust sliders</li>
+        <li><span data-i="text"></span>Text, stickers, borders, fit</li>
+      </ul>
+    </div>
+    <div class="dh-card">
+      <h2>Desktop shortcuts</h2>
+      <div class="dh-keys">
+        <div><kbd>Space</kbd><span>Pan</span></div>
+        <div><kbd>+</kbd> <kbd>−</kbd><span>Zoom</span></div>
+        <div><kbd>0</kbd><span>Fit</span></div>
+        <div><kbd>S</kbd><span>Clone Stamp</span></div>
+        <div><kbd>J</kbd><span>Healing Brush</span></div>
+        <div><kbd>B</kbd><span>Brush</span></div>
+        <div><kbd>E</kbd><span>Eraser</span></div>
+        <div><kbd>C</kbd><span>Crop</span></div>
+        <div><kbd>L</kbd><span>Cutout</span></div>
+        <div><kbd>?</kbd><span>All shortcuts</span></div>
+      </div>
+    </div>
+  </aside>
   <div class="homefoot"><span>PhotoPixel</span><span>Hammer and Pixel Studios</span><span>Konva.js &amp; Cropper.js (MIT)</span></div>
 </div>
 
@@ -404,6 +535,13 @@ html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:te
     <button class="ib" id="edUndo" aria-label="Undo"><span data-i="undo"></span></button>
     <button class="ib" id="edRedo" aria-label="Redo"><span data-i="redo"></span></button>
     <div class="title"></div>
+    <div class="desk-only desk-zoom" id="deskZoom" role="group" aria-label="Zoom">
+      <button type="button" id="dzFit" title="Fit to screen (0)">Fit</button>
+      <button type="button" id="dzOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+      <button type="button" id="dzPct" title="Zoom to 100%">Fit</button>
+      <button type="button" id="dzIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      <button type="button" id="dz100" title="Zoom to 100%">100%</button>
+    </div>
     <button class="ib" id="edCompare" aria-label="Hold to compare with original" title="Hold to compare"><span data-i="compare"></span></button>
     <button class="pill" id="edSave"><span data-i="save"></span>Save</button>
   </div>
@@ -422,8 +560,10 @@ html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:te
   <nav id="deskRail" class="desk-only" aria-label="Tools"></nav>
   <div id="deskOpts" class="desk-only" hidden></div>
   <aside id="deskLayers" class="desk-only" aria-label="Layers">
-    <div class="ly-head"><b>Layers</b><button type="button" class="ly-keys" id="btnShortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span data-i="keys"></span></button></div>
+    <div class="ly-head"><b>Layers</b><span id="lyCount" class="ly-count"></span><button type="button" class="ly-keys" id="btnShortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span data-i="keys"></span></button></div>
     <div id="layerList" class="ly-list"></div>
+    <div class="ly-doc" id="lyDoc"><div class="ly-sec">Document</div><div id="lyDocBody" class="ly-doc-body"></div></div>
+    <div class="ly-sec">Layer</div>
     <div class="ly-op"><label>Opacity <output id="lyOpOut">100%</output></label><input type="range" id="lyOp" min="0" max="100" value="100" aria-label="Layer opacity"></div>
     <div class="ly-btns">
       <button type="button" id="lyAdd" title="New Layer">New Layer</button>
@@ -433,6 +573,7 @@ html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:te
       <button type="button" id="lyFlat" title="Flatten">Flatten</button>
     </div>
     <div class="ly-mask">
+      <div class="ly-sec">Mask</div>
       <button type="button" id="lyMask">Add Mask</button>
       <button type="button" id="lyMaskOn" aria-pressed="true">Mask on</button>
       <button type="button" id="lyMaskInv">Invert mask</button>
@@ -444,6 +585,7 @@ html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:te
     <span id="stPx"></span>
     <span id="stPrint"></span>
     <span id="stTool"></span>
+    <span id="stDirty"></span>
     <span id="stNote"></span>
   </footer>
 </div>
@@ -467,6 +609,8 @@ html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:te
   <img id="exPrev" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Preview of the picture being exported" data-slot="export-preview" data-alt="Preview of the picture being exported">
   <div class="meta" id="exMeta"></div>
   <div class="seg" id="exFmt"><button data-f="jpg" class="sel">JPG</button><button data-f="png">PNG</button></div>
+  <div class="seg desk-only" id="exSize" style="margin-top:8px"><button data-s="1" class="sel">Original</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+  <div class="meta desk-only" id="exSizeNote" style="margin-top:6px">Export size: full working resolution. 2× and 4× upscale for print and big screens.</div>
   <div class="seg" id="exQ" style="margin-top:8px"><button data-q="0.6">Low</button><button data-q="0.8">Medium</button><button data-q="0.93" class="sel">High</button></div>
   <div class="btnrow"><a class="btn1" id="exDl" download><span data-i="save"></span>Download</a><button class="btn2" id="exShare"><span data-i="share"></span>Share</button></div>
   <div class="btnrow"><button class="btn2" id="exClose">Done</button></div>
@@ -1077,7 +1221,18 @@ const StickerDB=(()=>{
     persistent: async()=>!!(await open()),
   };
 })();
-async function blobToCanvas(blob){ const b=await createImageBitmap(blob); const c=cnv(b.width,b.height); c.getContext('2d').drawImage(b,0,0); b.close&&b.close(); return c; }
+async function blobToCanvas(blob){
+  // createImageBitmap is Safari 15+. On older Safari fall back to an <img>
+  // over an object URL so photos still load on an ancient Mac.
+  if(typeof createImageBitmap==='function'){
+    try{ const b=await createImageBitmap(blob); const c=cnv(b.width,b.height); c.getContext('2d').drawImage(b,0,0); b.close&&b.close(); return c; }catch(e){ /* fall through to <img> */ }
+  }
+  const url=URL.createObjectURL(blob);
+  try{
+    const img=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('Could not read that photo')); i.src=url; });
+    const c=cnv(img.naturalWidth,img.naturalHeight); c.getContext('2d').drawImage(img,0,0); return c;
+  } finally { URL.revokeObjectURL(url); }
+}
 function trimAlpha(c){ // crop to non-transparent bbox
   const x=c.getContext('2d',{willReadFrequently:true}); const d=x.getImageData(0,0,c.width,c.height).data; let x0=c.width,y0=c.height,x1=-1,y1=-1;
   for(let y=0;y<c.height;y++) for(let xx=0;xx<c.width;xx++){ if(d[(y*c.width+xx)*4+3]>8){ if(xx<x0)x0=xx; if(xx>x1)x1=xx; if(y<y0)y0=y; if(y>y1)y1=y; } }
@@ -1086,7 +1241,37 @@ function trimAlpha(c){ // crop to non-transparent bbox
 
 /* ---------- export sheet ---------- */
 const Exporter=(()=>{
-  let canvas=null, fmt='jpg', url=null, blob=null, base='photopixel', q=0.93;
+  let canvas=null, orig=null, fmt='jpg', url=null, blob=null, base='photopixel', q=0.93;
+  // High-res export (desktop): Original / 2× / 4×. The working canvas tops out
+  // at 2048px on the long edge, so 4× is real for smaller photos and is capped
+  // at a 4K long edge / ~16.7 MP so a big export cannot OOM the tab — that cap
+  // is what keeps this safe on old hardware. Mobile has no size picker and
+  // always exports at Original (1×).
+  let scaleReq=1, scaleCapped=false, scaleFellBack=false;
+  const MAX_EDGE=4096, MAX_MP=16.7;
+  function effScale(c,req){
+    let s=req; const le=Math.max(c.width,c.height);
+    if(le*s>MAX_EDGE) s=MAX_EDGE/le;
+    const maxS=Math.sqrt(MAX_MP/(c.width*c.height/1e6));
+    if(s>maxS) s=maxS;
+    return Math.max(1,Math.floor(s*100)/100);
+  }
+  function applyScale(){
+    scaleFellBack=false;
+    const s=effScale(orig,scaleReq); scaleCapped=s<scaleReq;
+    if(s>1){ const sc=cnv(Math.round(orig.width*s),Math.round(orig.height*s)); const x=sc.getContext('2d'); x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high'; x.drawImage(orig,0,0,sc.width,sc.height); canvas=sc; }
+    else canvas=orig;
+  }
+  async function safeEncode(){
+    try{ await encode(); }
+    catch(e){
+      // canvas.toBlob returns null (or throws) when the device cannot encode
+      // a canvas that big — old Safari included. Fall back to Original (1×)
+      // and say so, instead of failing the export.
+      if(scaleReq>1){ scaleReq=1; const b1=$('#exSize [data-s="1"]'); if(b1) selectIn($('#exSize'),b1); applyScale(); scaleFellBack=true; await encode(); toast('That size was too big for this device — exported at original size.'); }
+      else throw e;
+    }
+  }
   const stamp=()=>{ const d=new Date(),p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
   async function encode(){
     if(url) URL.revokeObjectURL(url);
@@ -1096,15 +1281,22 @@ const Exporter=(()=>{
     url=URL.createObjectURL(blob); const name=`${base}-${stamp()}.${fmt}`;
     const a=$('#exDl'); a.href=url; a.download=name; a.dataset.name=name; $('#exPrev').src=url;
     const mb=blob.size/1048576; $('#exMeta').textContent=`${canvas.width} × ${canvas.height} px · file size ${mb>=1?mb.toFixed(2)+' MB':Math.round(blob.size/1024)+' KB'} · ${fmt.toUpperCase()}${fmt==='jpg'?' · quality '+({0.6:'Low',0.8:'Medium',0.93:'High'}[q]):''}`;
+    const n=$('#exSizeNote');
+    if(n) n.textContent = scaleFellBack
+      ? 'That size was too big for this device — exported at original size.'
+      : scaleCapped
+      ? `Exporting ${canvas.width} × ${canvas.height} px — capped at 4K long edge (4096 px) so the export stays safe on this device.`
+      : (scaleReq>1 ? `Exporting ${canvas.width} × ${canvas.height} px (${scaleReq}×).` : `Export size: full working resolution (${canvas.width} × ${canvas.height} px). 2× and 4× upscale for print and big screens.`);
     window.__lastExport={w:canvas.width,h:canvas.height,type:blob.type,size:blob.size,name,q}; $('#exQ').classList.toggle('hidden',fmt!=='jpg');
   }
   function init(){
-    $('#exFmt').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exFmt'),b); fmt=b.dataset.f; withBusy('Encoding…',encode); });
-    $('#exQ').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exQ'),b); q=+b.dataset.q; withBusy('Encoding…',encode); });
+    $('#exFmt').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exFmt'),b); fmt=b.dataset.f; withBusy('Encoding…',safeEncode); });
+    $('#exQ').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exQ'),b); q=+b.dataset.q; withBusy('Encoding…',safeEncode); });
+    const sz=$('#exSize'); if(sz) sz.querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn(sz,b); scaleReq=+b.dataset.s; withBusy('Encoding…',async()=>{ applyScale(); await safeEncode(); }); });
     $('#exClose').onclick=()=>{ $('#exSheet').classList.remove('on'); };
     $('#exShare').onclick=async()=>{ try{ const f=new File([blob],$('#exDl').dataset.name,{type:blob.type}); if(navigator.canShare&&navigator.canShare({files:[f]})) await navigator.share({files:[f],title:'PhotoPixel'}); else toast('Sharing isn’t available here — use Download.'); }catch(e){ if(e.name!=='AbortError') toast('Share failed: '+e.message); } };
   }
-  async function open(c, opts={}){ canvas=c; opts.onDone=opts.onDone||null; base=opts.base||'photopixel'; fmt=opts.fmt||(opts.alpha?'png':'jpg'); selectIn($('#exFmt'),$(`#exFmt [data-f=${fmt}]`)); await encode(); $('#exSheet').classList.add('on'); }
+  async function open(c, opts={}){ orig=c; canvas=c; opts.onDone=opts.onDone||null; base=opts.base||'photopixel'; fmt=opts.fmt||(opts.alpha?'png':'jpg'); selectIn($('#exFmt'),$(`#exFmt [data-f=${fmt}]`)); if(opts.scale) scaleReq=opts.scale; applyScale(); await safeEncode(); $('#exSheet').classList.add('on'); }
   return {init,open};
 })();
 
@@ -1907,6 +2099,9 @@ const Desk=(()=>{
     if(!z) return;
     const zoom=Ed.view?Ed.view.z:1;
     z.textContent = zoom===1 ? 'Fit' : Math.round(zoom*100)+'%';
+    const dz=$('#dzPct'); if(dz) dz.textContent = zoom===1 ? 'Fit' : Math.round(zoom*100)+'%';
+    const dr=$('#stDirty');
+    if(dr){ const dirty=Ed.dirty&&Ed.dirty(); dr.textContent=dirty?'● Unsaved changes':'Saved'; dr.classList.toggle('dirty',!!dirty); dr.classList.toggle('saved',!dirty); }
     if(Ed.srcFull){
       const [ow,oh]=Ed.outDims();
       const origW=Ed.srcFull.origW||Ed.srcFull.width, origH=Ed.srcFull.origH||Ed.srcFull.height;
@@ -1916,6 +2111,18 @@ const Desk=(()=>{
       else if(origW!==ow||origH!==oh) nt.textContent=`Original ${origW}×${origH} px`;
       else nt.textContent='';
       const title=$('#editor .title'); if(title) title.textContent=`${ow}×${oh} px`;
+      const doc=$('#lyDocBody');
+      if(doc){
+        const rows=[
+          ['Working', `${ow} × ${oh} px`],
+          ['Original', `${origW} × ${origH} px`],
+          ['Print', printSizeIn(ow,oh).label],
+          ['Layers', String(layers.length)],
+          ['Zoom', zoom===1 ? 'Fit' : Math.round(zoom*100)+'%'],
+        ];
+        doc.innerHTML='';
+        for(const [k,v] of rows) doc.append(h('div',{},h('span',{class:'k'},k),h('span',{class:'v'},v)));
+      }
     }
     tl.textContent = (Ed.tool&&Ed.tool.name) || (maskEdit?'Paint Mask':'Move');
     syncUndo();
@@ -1984,6 +2191,7 @@ const Desk=(()=>{
   function renderLayers(){
     const list=$('#layerList'); if(!list||!isDesktop()) return;
     list.innerHTML='';
+    const cnt=$('#lyCount'); if(cnt) cnt.textContent = layers.length===1 ? '1 layer' : layers.length+' layers';
     // top of list = top of stack (reverse)
     for(let i=layers.length-1;i>=0;i--){
       const L=layers[i], row=h('div',{class:'ly-row'+(i===active?' sel':''),draggable:'true','data-i':i,tabindex:'0',role:'listitem','aria-current':i===active?'true':'false'});
@@ -2083,6 +2291,10 @@ const Desk=(()=>{
         if(maskView&&cur()&&cur().maskPrev){ /* already drew mask */ }
         else if(cur()&&cur().maskPrev&&cur().maskOn){ /* ruby overlay optional when editing mask */ }
       }
+      // the photo as a sheet on the workspace mat: a hairline frame so the
+      // image reads as a document instead of floating in black space.
+      x.strokeStyle='rgba(242,242,245,0.28)'; x.lineWidth=1;
+      x.strokeRect(R.x+0.5, R.y+0.5, R.w-1, R.h-1);
       t&&t.overlay&&t.overlay(x,R);
       const zc=$('#edZoom'); if(Ed.view.z!==1){ zc.style.display='block'; zc.textContent=Math.round(Ed.view.z*100)+'%'; } else zc.style.display='none';
       updateStatus();
@@ -2102,11 +2314,38 @@ const Desk=(()=>{
     Ed.refresh=function(){ _refresh(); if(isDesktop()){ syncLayerSizes(); renderLayers(); updateStatus(); } };
   }
 
+  function zoomStep(f){ Ed.view.z=clamp((Ed.view.z||1)*f,1,16); if(Ed.view.z===1){ Ed.view.px=Ed.view.py=0; } Ed.draw(); updateStatus(); }
+  function zoomFit(){ Ed.view={z:1,px:0,py:0}; Ed.draw(); updateStatus(); }
+  function zoom100(){ Ed.view={z:1,px:0,py:0}; Ed.draw(); updateStatus(); }
+  function zoomCycle(){ const z=Ed.view.z||1; if(z===1){ Ed.view.z=2; } else if(z<2.5){ Ed.view.z=1; Ed.view.px=Ed.view.py=0; } else { Ed.view={z:1,px:0,py:0}; } Ed.draw(); updateStatus(); }
+  async function refreshHome(){
+    if(!isDesktop()) return;
+    const box=$('#dhStickers'), meta=$('#dhStickMeta'); if(!box) return;
+    box.innerHTML='';
+    let recs=[]; try{ recs=await StickerDB.all(); }catch(e){ recs=[]; }
+    const show=recs.slice(0,8);
+    for(const r of show){
+      const url=URL.createObjectURL(r.blob);
+      const b=h('button',{type:'button','aria-label':'Open My Stickers'},h('img',{src:url,alt:''}));
+      b.onclick=()=>{ if(typeof showStickers==='function') showStickers(); };
+      box.append(b);
+    }
+    if(meta) meta.textContent = recs.length
+      ? `${recs.length} sticker${recs.length===1?'':'s'} saved — tap one to open My Stickers.`
+      : 'No stickers yet. Cut one out with Cutout, then Save sticker.';
+  }
+
   function init(){
     if(inited) return; inited=true;
     hookDraw();
     $('#edUndo').onclick=()=>undo();
     $('#edRedo').onclick=()=>redo();
+    const dzF=$('#dzFit'); if(dzF) dzF.onclick=zoomFit;
+    const dzO=$('#dzOut'); if(dzO) dzO.onclick=()=>zoomStep(1/1.25);
+    const dzI=$('#dzIn'); if(dzI) dzI.onclick=()=>zoomStep(1.25);
+    const dzP=$('#dzPct'); if(dzP) dzP.onclick=zoomCycle;
+    const dz1=$('#dz100'); if(dz1) dz1.onclick=zoom100;
+    refreshHome();
     const sh=$('#btnShortcuts'); if(sh) sh.onclick=showKeys;
     const kc=$('#keysClose'); if(kc) kc.onclick=()=>$('#keysSheet').classList.remove('on');
     $('#lyAdd')&&($('#lyAdd').onclick=()=>{ if(!Ed.cur) return; addLayer(); });
@@ -2154,7 +2393,7 @@ const Desk=(()=>{
     };
   }
 
-  return { init, onOpen, updateStatus, startDeskTool, endDeskTool, composite, addLayer, layers:()=>layers, active:()=>active, setActive:i=>{active=i; renderLayers();}, pushDoc, undo, redo, isMaskEdit:()=>maskEdit, getFg:()=>fg, getBg:()=>bg, setFg:v=>fg=v, setBg:v=>bg=v, maskView:()=>maskView, belowComposite, scale, renderLayers, remapGeometry, alt:()=>altDown };
+  return { init, onOpen, updateStatus, startDeskTool, endDeskTool, composite, addLayer, layers:()=>layers, active:()=>active, setActive:i=>{active=i; renderLayers();}, pushDoc, undo, redo, isMaskEdit:()=>maskEdit, getFg:()=>fg, getBg:()=>bg, setFg:v=>fg=v, setBg:v=>bg=v, maskView:()=>maskView, belowComposite, scale, renderLayers, remapGeometry, alt:()=>altDown, refreshHome };
 })();
 
 /* ---------- brush mask ---------- */
@@ -2363,7 +2602,7 @@ window.Desk=Desk;
 
 'use strict';
 /* ================= App shell ================= */
-const App={ show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id)); if(id==='editor') Ed.resize(); if(id==='collage') Co.resize(); } };
+const App={ show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id)); if(id==='editor') Ed.resize(); if(id==='collage') Co.resize(); if(id==='home'&&window.Desk&&Desk.refreshHome) Desk.refreshHome(); } };
 async function openForEdit(sel){ const f=(await pickFiles(sel))[0]; if(!f) return; await withBusy('Opening photo…',async()=>{
     const cap=loadCap(); const c=await loadImageFile(f, cap.maxSide, cap.maxArea);
     Ed.open(c);

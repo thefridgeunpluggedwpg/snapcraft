@@ -22,6 +22,21 @@
  --ease-out:cubic-bezier(0.16,1,0.3,1);--dur-micro:120ms;--dur-short:220ms;
  --bg:var(--color-paper);--panel:var(--color-paper-2);--panel2:var(--color-paper-3);--line:var(--color-rule);--text:var(--color-ink);--mut:var(--color-muted);--acc:var(--color-accent);--acc2:var(--color-cool);--ok:var(--color-ok);
 }
+/* Old-Safari fallback (dad's ancient Mac): the Console palette is oklch,
+ * which needs Safari 15.4+. Where oklch is unsupported, the same variables
+ * are redefined in plain sRGB hex so the app stays readable instead of
+ * rendering unstyled. color-mix() (Safari 16.2+) degrades gracefully by
+ * being ignored where unsupported — those are hover/active tints only. */
+@supports not (color: oklch(1% 0 0)){
+  :root{
+    --color-paper:#22242a;--color-paper-2:#2e3036;--color-paper-3:#1b1c20;
+    --color-ink:#f2f2f5;--color-ink-2:#d3d3da;--color-muted:#b0b0b8;
+    --color-rule:#484a51;--color-rule-2:#63656d;
+    --color-accent:#e6e2d8;--color-accent-ink:#22242a;--color-accent-soft:#3a382f;--color-focus:#e6e2d8;
+    --color-cool:#7aa7e0;--color-cool-soft:#2c3a4d;
+    --color-ok:#5fc98a;--color-ok-soft:#24382e;--color-bad:#e0705a;--color-bad-soft:#3d2a26;
+  }
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{overflow-x:clip}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--font-body);overscroll-behavior:none;user-select:none;-webkit-user-select:none;caret-color:var(--color-accent)}
@@ -35,6 +50,7 @@ input,textarea{font:inherit}
 .screen{position:absolute;inset:0;display:none;flex-direction:column}
 .screen.on{display:flex}
 /* home */
+.home-actions{display:contents}
 #home{align-items:center;justify-content:flex-start;padding:max(var(--space-lg),env(safe-area-inset-top)) var(--space-lg) var(--space-lg);gap:var(--space-md);overflow:auto;background:var(--bg)}
 .logo{display:flex;align-items:center;gap:var(--space-sm);margin-top:var(--space-lg)}
 .logo b{font-family:var(--font-display);font-weight:500;font-size:34px;letter-spacing:-.03em;color:var(--color-ink)}
@@ -58,7 +74,7 @@ input,textarea{font:inherit}
 .ib:disabled{opacity:.55;cursor:not-allowed;color:var(--color-muted)}
 .pill{height:40px;padding:0 var(--space-md);border-radius:var(--radius-pill);background:var(--color-accent);color:var(--color-accent-ink);font-weight:700;font-size:15px;display:flex;align-items:center;gap:var(--space-2xs)}
 .pill svg{width:20px;height:20px}
-.pill.ghost{background:var(--panel2)}
+.pill.ghost{background:var(--panel2);color:var(--color-ink)}
 /* stage */
 .stage{flex:1;position:relative;overflow:hidden;touch-action:none;background:var(--color-paper-3)}
 .stage canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}
@@ -288,3 +304,83 @@ html.desktop .keys-row, .keys-row{display:flex;align-items:center;justify-conten
 html.desktop #toast{bottom:48px}
 /* no text selection except fields; already set globally. keep inputs selectable */
 html.desktop input,html.desktop textarea{user-select:text;-webkit-user-select:text}
+
+/* ===== Desktop overhaul, 2026-12-01 (cache v7) · Console theme kept, no re-deal =====
+   Review findings (v6, 1919px): home was a 430px phone column in a wide window;
+   tool options bars clipped controls (hidden scrollbars, no wrap); Cancel read as
+   disabled (dark text on near-black — .pill.ghost now carries ink text, both
+   platforms); ~450px dead space in the Layers panel. Editor shell was already
+   pro and is not reworked wholesale. */
+
+/* --- desktop home: a real dashboard that uses the width --- */
+html.desktop #home{
+  display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  column-gap:var(--space-xl);align-items:start;justify-content:center;
+  max-width:1240px;width:100%;margin:0 auto;padding:var(--space-xl) var(--space-xl) var(--space-lg);
+}
+html.desktop #home .logo{grid-column:1;grid-row:1;margin-top:0}
+html.desktop #home .byline{grid-column:1;grid-row:2}
+html.desktop #home .tag{grid-column:1;grid-row:3;text-align:left;margin:0}
+html.desktop #home .home-actions{grid-column:1;grid-row:4;display:grid;grid-template-columns:1fr 1fr;gap:var(--space-sm);align-content:start;margin-top:var(--space-sm)}
+html.desktop #home .home-actions .bigbtn{max-width:none;width:100%;margin:0}
+html.desktop #home .homefoot{grid-column:1/-1;grid-row:5;margin-top:var(--space-lg);text-align:left}
+html.desktop #home .homefoot span{display:inline;margin-right:var(--space-md)}
+html.desktop #deskHome{grid-column:2;grid-row:1/5;display:flex;flex-direction:column;gap:var(--space-md);min-width:0}
+html.desktop .dh-card{background:var(--color-paper-2);border:1px solid var(--color-rule);border-radius:var(--radius-card);padding:var(--space-md);color:var(--color-ink-2)}
+html.desktop .dh-card h2{margin:0 0 var(--space-sm);font-size:14px;font-weight:700;letter-spacing:.02em;color:var(--color-ink-2);text-wrap:balance}
+html.desktop .dh-card .meta{margin:var(--space-2xs) 0 0}
+html.desktop .dh-stickers{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-2xs)}
+html.desktop .dh-stickers button{aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--color-paper-3);border:1px solid var(--color-rule-2);padding:0}
+/* aspect-ratio is Safari 15+; on older Safari give the thumbs a fixed height */
+@supports not (aspect-ratio:1){
+  html.desktop .dh-stickers button{height:64px}
+}
+html.desktop .dh-stickers img{width:100%;height:100%;object-fit:cover;display:block}
+html.desktop .dh-tools{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2xs);font-size:13px;color:var(--color-ink-2)}
+html.desktop .dh-tools li{display:flex;align-items:center;gap:var(--space-xs)}
+html.desktop .dh-tools svg{width:18px;height:18px;flex:none;color:var(--color-muted)}
+html.desktop .dh-keys{display:grid;gap:var(--space-2xs);font-size:13px;color:var(--color-ink-2)}
+html.desktop .dh-keys>div{display:flex;align-items:center;gap:var(--space-2xs)}
+html.desktop .dh-keys span{margin-left:auto;color:var(--color-muted)}
+html.desktop .dh-keys kbd{font:600 12px var(--font-outlier);background:var(--color-paper-3);border:1px solid var(--color-rule-2);border-radius:6px;padding:var(--space-3xs) var(--space-2xs);color:var(--color-ink)}
+@media (min-width:900px) and (max-width:1120px){
+  html.desktop #home{grid-template-columns:minmax(0,1fr) 280px;padding:var(--space-xl) var(--space-lg) var(--space-lg)}
+}
+@media (min-width:900px) and (max-width:1023px){
+  html.desktop #home{grid-template-columns:minmax(0,1fr)}
+  html.desktop #deskHome{grid-column:1;grid-row:5}
+  html.desktop #home .homefoot{grid-row:6}
+}
+
+/* --- desktop top bar: zoom controls --- */
+html.desktop .desk-zoom{display:flex;align-items:center;gap:var(--space-3xs);background:var(--color-paper-2);border:1px solid var(--color-rule-2);border-radius:8px;padding:var(--space-3xs);margin-right:var(--space-2xs)}
+html.desktop .desk-zoom button{min-width:36px;height:32px;padding:0 var(--space-xs);border-radius:6px;font-size:13px;font-weight:600;color:var(--color-ink-2);font-family:var(--font-outlier)}
+html.desktop .desk-zoom button:hover{background:var(--color-paper-3);color:var(--color-ink)}
+html.desktop .desk-zoom #dzPct{min-width:56px;color:var(--color-cool)}
+
+/* --- Layers panel: fill the dead space with a real Document block --- */
+html.desktop .ly-count{font-size:12px;color:var(--color-muted);font-family:var(--font-outlier)}
+html.desktop .ly-sec{font-size:11px;font-weight:700;color:var(--color-muted);padding:var(--space-xs) var(--space-sm) var(--space-3xs);flex:none;width:100%}
+html.desktop .ly-doc{border-top:1px solid var(--color-rule-2);flex:none}
+html.desktop .ly-doc-body{display:grid;gap:var(--space-2xs);padding:var(--space-2xs) var(--space-sm) var(--space-xs);font-size:12px;color:var(--color-ink-2)}
+html.desktop .ly-doc-body>div{display:flex;justify-content:space-between;gap:var(--space-sm)}
+html.desktop .ly-doc-body .k{color:var(--color-muted)}
+html.desktop .ly-doc-body .v{font-family:var(--font-outlier);text-align:right}
+html.desktop #stDirty.dirty{color:var(--color-bad)}
+html.desktop #stDirty.saved{color:var(--color-muted)}
+
+/* --- tool options bars: WRAP on desktop so every control is reachable ---
+   The bars were a single horizontal flex row of .row.scroll strips with hidden
+   scrollbars: chips were clipped ("Er", "Pre") and whole controls unreachable
+   (Crop 3:4/4:3, Adjust Fade/Sharpen/Blur/Vignette). On desktop the options
+   area now wraps to as many lines as the tool needs; the grid row grows. */
+html.desktop #deskOpts{max-height:190px;overflow-y:auto;overflow-x:hidden;align-items:flex-start}
+html.desktop #deskOpts .desk-opt-body{flex-wrap:wrap;align-content:flex-start;row-gap:var(--space-2xs);overflow:visible}
+html.desktop #deskOpts .desk-opt-body>.row.scroll,
+html.desktop #deskOpts .desk-opt-body>.thumbs{flex-wrap:wrap;overflow:visible;flex:1 1 100%;scrollbar-width:auto}
+html.desktop #deskOpts .desk-opt-body .sl{flex:1 1 260px;min-width:240px}
+html.desktop #deskOpts .desk-opt-body .seg{flex:0 1 auto}
+html.desktop #deskOpts .desk-opt-body .meta{flex:1 1 100%}
+html.desktop #deskOpts .desk-opt-body .row{flex:1 1 100%}
+html.desktop #deskOpts .desk-opt-body>div{display:flex;flex-wrap:wrap;gap:0 var(--space-md);flex:1 1 100%;align-items:center;min-width:0}
+html.desktop #deskOpts .desk-opt-acts{position:sticky;top:0;align-self:flex-start}

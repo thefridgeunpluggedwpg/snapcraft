@@ -171,3 +171,88 @@ radius card 10px, pill 6px · hairline 1px · no shadow.
   hand (fill 0.9 on the limiting side, pivot = box centre, cap 12x, no-op when
   the box is already the whole image); SW logic reviewed against the v5
   failure modes above. Sloplint static sweep to be run before push.
+
+## v7 · Desktop overhaul + high-res export · 2026-12-01
+Theme stays Console (locked, no re-deal). Layout deliberately keeps the
+classic-Photoshop shape Gerald already knows — tools down the left, options
+bar across the top, Layers on the right, familiar names (Crop, Clone Stamp,
+Healing Brush, Layers, Opacity) — polished inside that shape, not reinvented.
+Light on old hardware: no new animations, no GPU effects; the new work is
+static CSS + one hairline canvas frame.
+- **Home (was the worst screen)** · v6 desktop review at 1919px: a ~430px
+  phone column centred with ~740px empty dark space each side and a dead band
+  below the buttons. Now a real dashboard: left column holds the wordmark,
+  tagline and the six actions in a 2-up grid; right column (320px) holds a
+  sidebar with Your stickers (up to 8 thumbnails from StickerDB, tap opens
+  My Stickers), In this editor (tool list with icons), Desktop shortcuts
+  (Space pan, +/− zoom, 0 fit, S/J/B/E/C/L, ?). Footer spans the full width.
+  Narrow desktop (900–1023px) stacks the sidebar below. Mobile unchanged
+  (`.home-actions` is `display:contents` there; sidebar is `desk-only`).
+- **Editor shell** · review verdict: genuinely desktop-like, do not rework.
+  Kept as-is except two plain spots: (1) ~450px dead space in the Layers
+  panel is now a Document block (Working / Original / Print @300 DPI /
+  Layers / Zoom, live from `Ed.srcFull` + `outDims()`), plus a layer count
+  in the panel header and section labels (Layer / Mask); (2) unused black
+  canvas space beside the photo gets a hairline frame so the photo reads as
+  a sheet on the mat. Top bar gains a zoom cluster (Fit / − / % / + / 100%,
+  click % cycles Fit→200%→Fit); status bar gains a dirty indicator
+  (● Unsaved changes / Saved). Zoom % in the status bar is also clickable
+  in the top bar only; the bar itself is untouched otherwise.
+- **Tool options bars — the top-priority fix** · in every tool the top
+  options bar overflowed horizontally and clipped controls at 1919px (and
+  worse at 1440px): Cutout "Erase"→"Er", "Preview"→"Pre", Restore/Lasso/
+  Invert/Reset + Opacity below the fold of a scrolling strip; Crop
+  "YouTube 16:9" sliced by Straighten, 3:4/4:3 invisible with NO scrollbar;
+  Adjust "Cool" sliced to a crescent, Fade/Sharpen/Blur/Vignette
+  unreachable. Root cause: `#deskOpts .desk-opt-body` was a single
+  horizontal flex row and the inner `.row.scroll` strips hid their
+  scrollbars (`scrollbar-width:none`). Fix (desktop only): the options body
+  now wraps (`flex-wrap:wrap`), every inner row/thumbs strip wraps to full
+  width with visible overflow, sliders get `flex:1 1 260px`, the options
+  area grows to max 190px with vertical scroll, and the Apply/Cancel
+  actions stick to the top. Crop frame, thirds grid, dimmed surround and
+  the Cutout hint pill are untouched.
+- **Cancel contrast** · Cancel was dark grey text on near-black in all
+  three tools (looked disabled, though it worked). Root cause: `.pill`
+  sets dark accent-ink text and `.pill.ghost` only overrode the
+  background. Fix: `.pill.ghost` now carries `color:var(--color-ink)` —
+  a real bug on mobile too, so the fix is global, not desktop-only.
+- **High-res export** · Exporter (core.js) gains Original / 2× / 4× on
+  desktop only (a `desk-only` seg in the export sheet; mobile always
+  Original). Working canvas tops at 2048px long edge, so 4× is real for
+  smaller photos. Caps, for memory safety: 4K long edge (4096px) and
+  ~16.7 MP total; anything requested above that is clamped and the sheet
+  says so ("capped at 4K long edge"). PNG transparency intact for
+  cutouts — red highlight is preview-only, unchanged. If `toBlob`
+  returns null / throws at a big size (old Safari included), the export
+  falls back to Original (1×) and toasts why instead of failing.
+  `toBlob` floor is Safari 10.1; the `<a download>` attribute is ignored
+  by old Safari (file opens in a tab — the sheet preview lets the user
+  long-press/save there). No size option is offered on mobile.
+- **Compatibility (Android, iOS, old Mac Safari, dad's desktop, owner's
+  laptop — all as saved shortcuts, no native install)** · PWA path
+  unchanged: manifest (192/512 + maskable, standalone, `./` scope),
+  `apple-touch-icon` (iOS/Mac Safari Add to Home Screen / Add to Dock),
+  theme-color, SW network-first navigations + update banner — all still
+  live. Icons on the server are still the OLD pink/purple ones; the six
+  new pixel-mountain PNGs are local-only until the owner signs in to
+  GitHub. Nothing new in v7 uses bleeding-edge APIs: no `100dvh`,
+  container queries, `backdrop-filter`, or clipboard. New CSS uses grid /
+  flex / `aspect-ratio` (Safari 15+) with an `@supports not
+  (aspect-ratio:1)` fixed-height fallback for the sticker thumbs. The
+  whole Console palette is `oklch` (Safari 15.4+, pre-existing) — v7 adds
+  an `@supports not (color: oklch(...))` block redefining the palette in
+  sRGB hex so Safari <15.4 still gets a readable theme; `color-mix`
+  (16.2+, pre-existing, hover/active tints only) degrades by being
+  ignored. Photo loading used `createImageBitmap` only (Safari 15+) — v7
+  adds an `<img>` + object-URL fallback so photos load on older Safari.
+  Known old-Safari limits (pre-existing, not v7): `color-mix` tints
+  absent <16.2; `:focus-visible` outline absent <15.4; Konva/Cropper
+  themselves need a reasonably modern engine. No live old-Mac test was
+  possible on this VM — this is a code/API audit, not a device check;
+  the owner's dad's Mac is the real gate.
+- **Verification** · `node --check` on changed JS; existing harnesses
+  (fix-test, cropzoom-test, cutout-red-test) plus a new desktop harness
+  (`~/workspace/photopixel-desktop-v7-test.cjs`) covering home grid,
+  options wrap, Cancel contrast, export caps/fallback, and the Safari
+  fallbacks. Sloplint static sweep to be run before push.

@@ -2,12 +2,47 @@
   <div class="logo"><svg width="52" height="52" viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="13" fill="#22242a"/><g fill="#f2f2f5"><rect x="22" y="10" width="5" height="3"/><rect x="29" y="18" width="4" height="4"/><rect x="29" y="22" width="4" height="4"/><rect x="25" y="22" width="4" height="4"/><rect x="33" y="22" width="4" height="4"/><rect x="25" y="26" width="4" height="4"/><rect x="29" y="26" width="4" height="4"/><rect x="33" y="26" width="4" height="4"/><rect x="37" y="26" width="4" height="4"/><rect x="21" y="26" width="4" height="4"/><rect x="25" y="30" width="4" height="4"/><rect x="29" y="30" width="4" height="4"/><rect x="33" y="30" width="4" height="4"/><rect x="37" y="30" width="4" height="4"/><rect x="41" y="30" width="3" height="4"/><rect x="21" y="34" width="4" height="4"/><rect x="25" y="34" width="4" height="4"/><rect x="29" y="34" width="4" height="4"/><rect x="33" y="34" width="4" height="4"/><rect x="37" y="34" width="4" height="4"/><rect x="41" y="34" width="3" height="4"/></g><g fill="#9a9aa8"><rect x="13" y="22" width="4" height="4"/><rect x="17" y="18" width="4" height="4"/><rect x="21" y="18" width="4" height="4"/><rect x="13" y="26" width="4" height="4"/><rect x="17" y="22" width="4" height="4"/><rect x="17" y="26" width="4" height="4"/><rect x="9" y="30" width="4" height="4"/><rect x="13" y="30" width="4" height="4"/><rect x="17" y="30" width="4" height="4"/><rect x="9" y="34" width="4" height="4"/><rect x="13" y="34" width="4" height="4"/><rect x="17" y="34" width="4" height="4"/><rect x="5" y="34" width="4" height="4"/><rect x="5" y="38" width="4" height="3"/><rect x="9" y="38" width="4" height="3"/><rect x="13" y="38" width="4" height="3"/><rect x="17" y="38" width="4" height="3"/><rect x="21" y="38" width="4" height="3"/><rect x="25" y="38" width="4" height="3"/><rect x="29" y="38" width="4" height="3"/><rect x="33" y="38" width="4" height="3"/><rect x="37" y="38" width="4" height="3"/><rect x="41" y="38" width="3" height="3"/></g></svg><b>PhotoPixel</b></div>
   <p class="byline">by Hammer and Pixel Studios</p>
   <p class="tag">Photo editor and collage maker. Works offline. Nothing leaves your phone.</p>
+  <div class="home-actions">
   <button class="bigbtn primary" id="hEdit"><span data-i="photo"></span><span>Edit a Photo<small>Pick from your gallery</small></span></button>
   <button class="bigbtn" id="hCam"><span data-i="camera"></span><span>Take a Photo<small>Open the camera</small></span></button>
   <button class="bigbtn" id="hCollage"><span data-i="collage"></span><span>Make a Collage<small>Pick 2 to 9 photos</small></span></button>
   <button class="bigbtn" id="hStick"><span data-i="sticker"></span><span>My Stickers<small>Cutouts you saved</small></span></button>
   <button class="bigbtn" id="hFull"><span data-i="full"></span><span>Full screen</span></button>
   <button class="bigbtn hidden" id="hInstall"><span data-i="install"></span><span>Install PhotoPixel<small>Add it to your home screen</small></span></button>
+  </div>
+  <aside id="deskHome" class="desk-only" aria-label="PhotoPixel on desktop">
+    <div class="dh-card">
+      <h2>Your stickers</h2>
+      <div id="dhStickers" class="dh-stickers"></div>
+      <p class="meta" id="dhStickMeta">No stickers yet. Cut one out with Cutout, then Save sticker.</p>
+    </div>
+    <div class="dh-card">
+      <h2>In this editor</h2>
+      <ul class="dh-tools">
+        <li><span data-i="crop"></span>Crop, rotate, straighten</li>
+        <li><span data-i="cutout"></span>Cutout: Paintbrush first, bright red</li>
+        <li><span data-i="clone"></span>Clone, Healing Brush, Eraser</li>
+        <li><span data-i="layer"></span>Layers with masks on desktop</li>
+        <li><span data-i="fx"></span>13 effects, 11 adjust sliders</li>
+        <li><span data-i="text"></span>Text, stickers, borders, fit</li>
+      </ul>
+    </div>
+    <div class="dh-card">
+      <h2>Desktop shortcuts</h2>
+      <div class="dh-keys">
+        <div><kbd>Space</kbd><span>Pan</span></div>
+        <div><kbd>+</kbd> <kbd>−</kbd><span>Zoom</span></div>
+        <div><kbd>0</kbd><span>Fit</span></div>
+        <div><kbd>S</kbd><span>Clone Stamp</span></div>
+        <div><kbd>J</kbd><span>Healing Brush</span></div>
+        <div><kbd>B</kbd><span>Brush</span></div>
+        <div><kbd>E</kbd><span>Eraser</span></div>
+        <div><kbd>C</kbd><span>Crop</span></div>
+        <div><kbd>L</kbd><span>Cutout</span></div>
+        <div><kbd>?</kbd><span>All shortcuts</span></div>
+      </div>
+    </div>
+  </aside>
   <div class="homefoot"><span>PhotoPixel</span><span>Hammer and Pixel Studios</span><span>Konva.js &amp; Cropper.js (MIT)</span></div>
 </div>
 
@@ -17,6 +52,13 @@
     <button class="ib" id="edUndo" aria-label="Undo"><span data-i="undo"></span></button>
     <button class="ib" id="edRedo" aria-label="Redo"><span data-i="redo"></span></button>
     <div class="title"></div>
+    <div class="desk-only desk-zoom" id="deskZoom" role="group" aria-label="Zoom">
+      <button type="button" id="dzFit" title="Fit to screen (0)">Fit</button>
+      <button type="button" id="dzOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+      <button type="button" id="dzPct" title="Zoom to 100%">Fit</button>
+      <button type="button" id="dzIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      <button type="button" id="dz100" title="Zoom to 100%">100%</button>
+    </div>
     <button class="ib" id="edCompare" aria-label="Hold to compare with original" title="Hold to compare"><span data-i="compare"></span></button>
     <button class="pill" id="edSave"><span data-i="save"></span>Save</button>
   </div>
@@ -35,8 +77,10 @@
   <nav id="deskRail" class="desk-only" aria-label="Tools"></nav>
   <div id="deskOpts" class="desk-only" hidden></div>
   <aside id="deskLayers" class="desk-only" aria-label="Layers">
-    <div class="ly-head"><b>Layers</b><button type="button" class="ly-keys" id="btnShortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span data-i="keys"></span></button></div>
+    <div class="ly-head"><b>Layers</b><span id="lyCount" class="ly-count"></span><button type="button" class="ly-keys" id="btnShortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span data-i="keys"></span></button></div>
     <div id="layerList" class="ly-list"></div>
+    <div class="ly-doc" id="lyDoc"><div class="ly-sec">Document</div><div id="lyDocBody" class="ly-doc-body"></div></div>
+    <div class="ly-sec">Layer</div>
     <div class="ly-op"><label>Opacity <output id="lyOpOut">100%</output></label><input type="range" id="lyOp" min="0" max="100" value="100" aria-label="Layer opacity"></div>
     <div class="ly-btns">
       <button type="button" id="lyAdd" title="New Layer">New Layer</button>
@@ -46,6 +90,7 @@
       <button type="button" id="lyFlat" title="Flatten">Flatten</button>
     </div>
     <div class="ly-mask">
+      <div class="ly-sec">Mask</div>
       <button type="button" id="lyMask">Add Mask</button>
       <button type="button" id="lyMaskOn" aria-pressed="true">Mask on</button>
       <button type="button" id="lyMaskInv">Invert mask</button>
@@ -57,6 +102,7 @@
     <span id="stPx"></span>
     <span id="stPrint"></span>
     <span id="stTool"></span>
+    <span id="stDirty"></span>
     <span id="stNote"></span>
   </footer>
 </div>
@@ -80,6 +126,8 @@
   <img id="exPrev" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Preview of the picture being exported" data-slot="export-preview" data-alt="Preview of the picture being exported">
   <div class="meta" id="exMeta"></div>
   <div class="seg" id="exFmt"><button data-f="jpg" class="sel">JPG</button><button data-f="png">PNG</button></div>
+  <div class="seg desk-only" id="exSize" style="margin-top:8px"><button data-s="1" class="sel">Original</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+  <div class="meta desk-only" id="exSizeNote" style="margin-top:6px">Export size: full working resolution. 2× and 4× upscale for print and big screens.</div>
   <div class="seg" id="exQ" style="margin-top:8px"><button data-q="0.6">Low</button><button data-q="0.8">Medium</button><button data-q="0.93" class="sel">High</button></div>
   <div class="btnrow"><a class="btn1" id="exDl" download><span data-i="save"></span>Download</a><button class="btn2" id="exShare"><span data-i="share"></span>Share</button></div>
   <div class="btnrow"><button class="btn2" id="exClose">Done</button></div>

@@ -151,6 +151,9 @@ const Desk=(()=>{
     if(!z) return;
     const zoom=Ed.view?Ed.view.z:1;
     z.textContent = zoom===1 ? 'Fit' : Math.round(zoom*100)+'%';
+    const dz=$('#dzPct'); if(dz) dz.textContent = zoom===1 ? 'Fit' : Math.round(zoom*100)+'%';
+    const dr=$('#stDirty');
+    if(dr){ const dirty=Ed.dirty&&Ed.dirty(); dr.textContent=dirty?'● Unsaved changes':'Saved'; dr.classList.toggle('dirty',!!dirty); dr.classList.toggle('saved',!dirty); }
     if(Ed.srcFull){
       const [ow,oh]=Ed.outDims();
       const origW=Ed.srcFull.origW||Ed.srcFull.width, origH=Ed.srcFull.origH||Ed.srcFull.height;
@@ -160,6 +163,18 @@ const Desk=(()=>{
       else if(origW!==ow||origH!==oh) nt.textContent=`Original ${origW}×${origH} px`;
       else nt.textContent='';
       const title=$('#editor .title'); if(title) title.textContent=`${ow}×${oh} px`;
+      const doc=$('#lyDocBody');
+      if(doc){
+        const rows=[
+          ['Working', `${ow} × ${oh} px`],
+          ['Original', `${origW} × ${origH} px`],
+          ['Print', printSizeIn(ow,oh).label],
+          ['Layers', String(layers.length)],
+          ['Zoom', zoom===1 ? 'Fit' : Math.round(zoom*100)+'%'],
+        ];
+        doc.innerHTML='';
+        for(const [k,v] of rows) doc.append(h('div',{},h('span',{class:'k'},k),h('span',{class:'v'},v)));
+      }
     }
     tl.textContent = (Ed.tool&&Ed.tool.name) || (maskEdit?'Paint Mask':'Move');
     syncUndo();
@@ -228,6 +243,7 @@ const Desk=(()=>{
   function renderLayers(){
     const list=$('#layerList'); if(!list||!isDesktop()) return;
     list.innerHTML='';
+    const cnt=$('#lyCount'); if(cnt) cnt.textContent = layers.length===1 ? '1 layer' : layers.length+' layers';
     // top of list = top of stack (reverse)
     for(let i=layers.length-1;i>=0;i--){
       const L=layers[i], row=h('div',{class:'ly-row'+(i===active?' sel':''),draggable:'true','data-i':i,tabindex:'0',role:'listitem','aria-current':i===active?'true':'false'});
@@ -327,6 +343,10 @@ const Desk=(()=>{
         if(maskView&&cur()&&cur().maskPrev){ /* already drew mask */ }
         else if(cur()&&cur().maskPrev&&cur().maskOn){ /* ruby overlay optional when editing mask */ }
       }
+      // the photo as a sheet on the workspace mat: a hairline frame so the
+      // image reads as a document instead of floating in black space.
+      x.strokeStyle='rgba(242,242,245,0.28)'; x.lineWidth=1;
+      x.strokeRect(R.x+0.5, R.y+0.5, R.w-1, R.h-1);
       t&&t.overlay&&t.overlay(x,R);
       const zc=$('#edZoom'); if(Ed.view.z!==1){ zc.style.display='block'; zc.textContent=Math.round(Ed.view.z*100)+'%'; } else zc.style.display='none';
       updateStatus();
@@ -346,11 +366,38 @@ const Desk=(()=>{
     Ed.refresh=function(){ _refresh(); if(isDesktop()){ syncLayerSizes(); renderLayers(); updateStatus(); } };
   }
 
+  function zoomStep(f){ Ed.view.z=clamp((Ed.view.z||1)*f,1,16); if(Ed.view.z===1){ Ed.view.px=Ed.view.py=0; } Ed.draw(); updateStatus(); }
+  function zoomFit(){ Ed.view={z:1,px:0,py:0}; Ed.draw(); updateStatus(); }
+  function zoom100(){ Ed.view={z:1,px:0,py:0}; Ed.draw(); updateStatus(); }
+  function zoomCycle(){ const z=Ed.view.z||1; if(z===1){ Ed.view.z=2; } else if(z<2.5){ Ed.view.z=1; Ed.view.px=Ed.view.py=0; } else { Ed.view={z:1,px:0,py:0}; } Ed.draw(); updateStatus(); }
+  async function refreshHome(){
+    if(!isDesktop()) return;
+    const box=$('#dhStickers'), meta=$('#dhStickMeta'); if(!box) return;
+    box.innerHTML='';
+    let recs=[]; try{ recs=await StickerDB.all(); }catch(e){ recs=[]; }
+    const show=recs.slice(0,8);
+    for(const r of show){
+      const url=URL.createObjectURL(r.blob);
+      const b=h('button',{type:'button','aria-label':'Open My Stickers'},h('img',{src:url,alt:''}));
+      b.onclick=()=>{ if(typeof showStickers==='function') showStickers(); };
+      box.append(b);
+    }
+    if(meta) meta.textContent = recs.length
+      ? `${recs.length} sticker${recs.length===1?'':'s'} saved — tap one to open My Stickers.`
+      : 'No stickers yet. Cut one out with Cutout, then Save sticker.';
+  }
+
   function init(){
     if(inited) return; inited=true;
     hookDraw();
     $('#edUndo').onclick=()=>undo();
     $('#edRedo').onclick=()=>redo();
+    const dzF=$('#dzFit'); if(dzF) dzF.onclick=zoomFit;
+    const dzO=$('#dzOut'); if(dzO) dzO.onclick=()=>zoomStep(1/1.25);
+    const dzI=$('#dzIn'); if(dzI) dzI.onclick=()=>zoomStep(1.25);
+    const dzP=$('#dzPct'); if(dzP) dzP.onclick=zoomCycle;
+    const dz1=$('#dz100'); if(dz1) dz1.onclick=zoom100;
+    refreshHome();
     const sh=$('#btnShortcuts'); if(sh) sh.onclick=showKeys;
     const kc=$('#keysClose'); if(kc) kc.onclick=()=>$('#keysSheet').classList.remove('on');
     $('#lyAdd')&&($('#lyAdd').onclick=()=>{ if(!Ed.cur) return; addLayer(); });
@@ -398,7 +445,7 @@ const Desk=(()=>{
     };
   }
 
-  return { init, onOpen, updateStatus, startDeskTool, endDeskTool, composite, addLayer, layers:()=>layers, active:()=>active, setActive:i=>{active=i; renderLayers();}, pushDoc, undo, redo, isMaskEdit:()=>maskEdit, getFg:()=>fg, getBg:()=>bg, setFg:v=>fg=v, setBg:v=>bg=v, maskView:()=>maskView, belowComposite, scale, renderLayers, remapGeometry, alt:()=>altDown };
+  return { init, onOpen, updateStatus, startDeskTool, endDeskTool, composite, addLayer, layers:()=>layers, active:()=>active, setActive:i=>{active=i; renderLayers();}, pushDoc, undo, redo, isMaskEdit:()=>maskEdit, getFg:()=>fg, getBg:()=>bg, setFg:v=>fg=v, setBg:v=>bg=v, maskView:()=>maskView, belowComposite, scale, renderLayers, remapGeometry, alt:()=>altDown, refreshHome };
 })();
 
 /* ---------- brush mask ---------- */

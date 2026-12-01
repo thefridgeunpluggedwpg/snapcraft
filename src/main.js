@@ -1,6 +1,6 @@
 'use strict';
 /* ================= App shell ================= */
-const App={ show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id)); if(id==='editor') Ed.resize(); if(id==='collage') Co.resize(); } };
+const App={ show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id)); if(id==='editor') Ed.resize(); if(id==='collage') Co.resize(); if(id==='home'&&window.Desk&&Desk.refreshHome) Desk.refreshHome(); } };
 async function openForEdit(sel){ const f=(await pickFiles(sel))[0]; if(!f) return; await withBusy('Opening photo…',async()=>{
     const cap=loadCap(); const c=await loadImageFile(f, cap.maxSide, cap.maxArea);
     Ed.open(c);
