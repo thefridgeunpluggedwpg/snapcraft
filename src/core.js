@@ -1,5 +1,5 @@
 'use strict';
-/* ================= SnapCraft core ================= */
+/* ================= PhotoPixel core ================= */
 const MAXD = 4096;           // export / full-res cap (long side)
 const PREV = 1920;           // working preview cap
 function isDesktop(){
@@ -111,12 +111,12 @@ function slider(label, min, max, val, oninput, onchange, fmt=v=>v){
   const w=h('div',{class:'sl'},h('label',{},label),inp,out);
   w.set=v=>{ inp.value=v; paint(); out.textContent=fmt(+v); }; w.input=inp; return w;
 }
-const SWATCHES=['#ffffff','#000000','#ff3b30','#ff9500','#ffcc00','#34c759','#00c7be','#007aff','#5856d6','#d64dff','#ff4f9a','#a2845e','#8e8e93','#ffd1dc','#b5ead7','#1c1c1e'];
+const SWATCHES=['#ffffff','#000000','#ff3b30','#ff9500','#ffcc00','#34c759','#00c7be','#007aff','#a2845e','#8e8e93','#b5ead7','#1c1c1e'];
 function swatchRow(cur, onpick, {none=false, extra=[]}={}){
   const r=h('div',{class:'row scroll'});
   const add=(c)=>{ const b=h('button',{class:'sw'+(c==='none'?' none':'')+(c===cur?' sel':''),style:c==='none'?'':'background:'+c,'aria-label':c}); b.onclick=()=>{ selectIn(r,b); onpick(c); }; r.append(b); };
   if(none) add('none'); [...extra,...SWATCHES].forEach(add);
-  const pick=h('input',{type:'color',value:/^#/.test(cur)?cur:'#ff4f9a',style:'width:40px;height:40px;border:0;background:none;flex:none;padding:0'}); pick.oninput=()=>{ selectIn(r,null); onpick(pick.value); };
+  const pick=h('input',{type:'color',value:/^#/.test(cur)?cur:'#f2f2f5',style:'width:40px;height:40px;border:0;background:none;flex:none;padding:0'}); pick.oninput=()=>{ selectIn(r,null); onpick(pick.value); };
   r.append(pick); return r;
 }
 
@@ -382,7 +382,7 @@ function trimAlpha(c){ // crop to non-transparent bbox
 
 /* ---------- export sheet ---------- */
 const Exporter=(()=>{
-  let canvas=null, fmt='jpg', url=null, blob=null, base='snapcraft', q=0.93;
+  let canvas=null, fmt='jpg', url=null, blob=null, base='photopixel', q=0.93;
   const stamp=()=>{ const d=new Date(),p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
   async function encode(){
     if(url) URL.revokeObjectURL(url);
@@ -398,8 +398,8 @@ const Exporter=(()=>{
     $('#exFmt').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exFmt'),b); fmt=b.dataset.f; withBusy('Encoding…',encode); });
     $('#exQ').querySelectorAll('button').forEach(b=>b.onclick=()=>{ selectIn($('#exQ'),b); q=+b.dataset.q; withBusy('Encoding…',encode); });
     $('#exClose').onclick=()=>{ $('#exSheet').classList.remove('on'); };
-    $('#exShare').onclick=async()=>{ try{ const f=new File([blob],$('#exDl').dataset.name,{type:blob.type}); if(navigator.canShare&&navigator.canShare({files:[f]})) await navigator.share({files:[f],title:'SnapCraft'}); else toast('Sharing isn’t available here — use Download.'); }catch(e){ if(e.name!=='AbortError') toast('Share failed: '+e.message); } };
+    $('#exShare').onclick=async()=>{ try{ const f=new File([blob],$('#exDl').dataset.name,{type:blob.type}); if(navigator.canShare&&navigator.canShare({files:[f]})) await navigator.share({files:[f],title:'PhotoPixel'}); else toast('Sharing isn’t available here — use Download.'); }catch(e){ if(e.name!=='AbortError') toast('Share failed: '+e.message); } };
   }
-  async function open(c, opts={}){ canvas=c; opts.onDone=opts.onDone||null; base=opts.base||'snapcraft'; fmt=opts.fmt||(opts.alpha?'png':'jpg'); selectIn($('#exFmt'),$(`#exFmt [data-f=${fmt}]`)); await encode(); $('#exSheet').classList.add('on'); }
+  async function open(c, opts={}){ canvas=c; opts.onDone=opts.onDone||null; base=opts.base||'photopixel'; fmt=opts.fmt||(opts.alpha?'png':'jpg'); selectIn($('#exFmt'),$(`#exFmt [data-f=${fmt}]`)); await encode(); $('#exSheet').classList.add('on'); }
   return {init,open};
 })();

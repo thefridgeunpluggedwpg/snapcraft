@@ -34,7 +34,7 @@ function setupInstall(){
   if(isStandalone()){ btn.classList.add('hidden'); return; }
   let deferred=null;
   window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferred=e; btn.classList.remove('hidden'); });
-  window.addEventListener('appinstalled',()=>{ deferred=null; btn.classList.add('hidden'); if(sheet) sheet.classList.remove('on'); toast('SnapCraft is installed'); });
+  window.addEventListener('appinstalled',()=>{ deferred=null; btn.classList.add('hidden'); if(sheet) sheet.classList.remove('on'); toast('PhotoPixel is installed'); });
   if(isIos()) btn.classList.remove('hidden');
   btn.onclick=async()=>{
     if(deferred){ deferred.prompt(); const {outcome}=await deferred.userChoice; if(outcome==='accepted') btn.classList.add('hidden'); deferred=null; return; }

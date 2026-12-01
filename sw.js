@@ -1,5 +1,5 @@
-/* SnapCraft service worker — caches the app so it works offline after first load. */
-const CACHE = 'snapcraft-v3';
+/* PhotoPixel service worker — caches the app so it works offline after first load. */
+const CACHE = 'photopixel-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -52,6 +52,6 @@ self.addEventListener('fetch', event => {
     if (event.request.mode === 'navigate') {
       return (await cache.match('./index.html')) || (await cache.match('./'));
     }
-    throw new Error('SnapCraft is offline and this file is not cached.');
+    throw new Error('PhotoPixel is offline and this file is not cached.');
   })());
 });

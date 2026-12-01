@@ -200,7 +200,7 @@ const BrushMixin={
 };
 const DrawTool=Object.assign({ id:'draw', name:'Draw', icon:'brush', undo:true, zoomable:true, hoverCursor:true,
   canUndo(){ return [this.strokes.length>0,this.redoS.length>0]; },
-  enter(p){ this.strokes=[]; this.redoS=[]; this.mode='paint'; this.color='#ff4f9a'; this.size=18; this.opac=100; this.hard=100; this.offset=false;
+  enter(p){ this.strokes=[]; this.redoS=[]; this.mode='paint'; this.color='#f2f2f5'; this.size=18; this.opac=100; this.hard=100; this.offset=false;
     this.W=Ed.cur.width; this.H=Ed.cur.height; this.layer=cnv(this.W,this.H); this.sc=cnv(this.W,this.H);
     const seg=h('div',{class:'seg'}); [['paint','Brush'],['erase','Eraser']].forEach(([m,n])=>{ const b=h('button',{class:m==='paint'?'sel':''},n); b.onclick=()=>{ selectIn(seg,b); this.mode=m; }; seg.append(b); });
     p.append(seg, swatchRow(this.color,c=>{ this.color=c; this.mode='paint'; selectIn(seg,seg.firstChild); }),

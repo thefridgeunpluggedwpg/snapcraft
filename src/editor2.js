@@ -100,7 +100,7 @@ const LayerBase={
     const wrap=h('div',{style:'position:absolute;inset:0;z-index:2'}); Ed.stage.append(wrap); this.wrap=wrap;
     this.stage=new Konva.Stage({container:wrap,width:Ed.sw,height:Ed.sh}); this.layer=new Konva.Layer(); this.stage.add(this.layer);
     this.world=new Konva.Group(); this.layer.add(this.world);
-    this.tr=new Konva.Transformer({anchorSize:26,anchorCornerRadius:13,anchorStroke:'#d64dff',anchorFill:'#fff',borderStroke:'#ffffff',borderDash:[6,4],rotateAnchorOffset:38,
+    this.tr=new Konva.Transformer({anchorSize:26,anchorCornerRadius:13,anchorStroke:'#f2f2f5',anchorFill:'#f2f2f5',borderStroke:'#f2f2f5',borderDash:[6,4],rotateAnchorOffset:38,
       enabledAnchors:['top-left','top-right','bottom-left','bottom-right'],keepRatio:true,flipEnabled:false,padding:6,rotationSnaps:[0,90,180,270],rotationSnapTolerance:5,ignoreStroke:true});
     this.layer.add(this.tr); this.layout(); this.sel=null;
     const top=n=>{ while(n&&n.getParent()!==this.world) n=n.getParent(); return n; };
