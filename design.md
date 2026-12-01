@@ -59,6 +59,72 @@ only and its share link is unreadable in M3E Canvas itself.
   equals · fix: rail labels raised to 11px; the selected tool gets a soft tint
   panel and an accent spine so the eye lands on the current tool
 
+## Follow-up pass, 2026-12-01 (bug fixes + control restyle + Clone, restyle depth)
+
+Owner tested on his real phone and reported three bugs plus "too simple
+looking with the circles", then clarified the brush was not landing under
+his finger and asked for a Picsart-style magnifier and a Clone tool.
+
+- **Bug 1, slider dials** · root cause: the track fill `--p` was the value %
+  of the full track, but the thumb centre travels only (track − thumb), so
+  the fill missed the thumb by up to half a thumb (14px) at the ends.
+  Fix: `slider()` in core.js now computes `--p` from the thumb-centre
+  position (RANGE_THUMB = 22, must match the CSS thumb) and repaints on
+  resize via ResizeObserver. Verified by the harness: fill meets the thumb
+  centre at every value.
+- **Bug 2, Cutout zoom ghost** · root cause: a two-finger pinch starts as a
+  one-finger brush stroke; in Paintbrush mode that first stroke clears the
+  whole mask, and the cancel snapshot (`base`) was taken AFTER the clear, so
+  cancelling the pinch made the clear permanent and the subject vanished
+  into the 32% overlay ghost. Fix: `base` is snapshotted BEFORE the clear,
+  strokes composite from a separate `workBase`, a cancelled first stroke
+  reverts `selectStarted`, and a stroke that starts off-image defers the
+  clear until a point lands inside the photo. Paint → trim with Erase →
+  Confirm/Save still exports the trimmed transparent PNG.
+- **Bug 3, crop flattened layers** · root cause: the op pipeline rasterised
+  `items`/`draw`/`cutout` ops into the base canvas before the `crop` op ran,
+  so after a crop they were pixels, not layers; on desktop,
+  `syncLayerSizes()` stretched layer canvases to the new size. Fix:
+  `remapOpsForGeometry()` in core.js rewrites layer ops into the
+  cropped/rotated frame (positions, rotations incl. flips, sizes, stroke
+  points, clone offsets, cutout masks) and moves them after the geometry
+  ops; `Ed.commit` calls it, and `Desk.remapGeometry()` crops the desktop
+  layer canvases the same way. `lyFlat` stays the only flatten, and it is an
+  explicit user action with a confirm dialog. Trade-off recorded: a filter
+  or adjust applied BEFORE a layer op no longer affects that layer after a
+  crop (the layer op moves after the geometry op, so a filter before it
+  applies to the base only); undo restores the pre-crop document exactly.
+- **Coordinates** · root cause: Cutout defaulted Offset ON, so `brushPt`
+  shifted the brush 70px above the finger for touch. Fix: Cutout now
+  defaults Offset OFF (paint lands exactly under the finger); the Offset
+  chip still turns it on explicitly. Draw already defaulted off.
+- **Magnifier** · `BrushMixin.loupe()` was a 128px circle sampling the
+  display. Now a 176×124 rounded-rect box at the top (flips to the bottom
+  when the brush is near the top), 2.5x of the screen, with a brush-size
+  ring, a crosshair and a total-magnification label (×2.5 at fit, more when
+  zoomed in). Shows while stroking on touch in Cutout, Draw and Clone.
+- **Control restyle (restyle depth)** · slider thumb is now a 22×30 pill
+  with a 2px accent grip line (not a bare circle), 6px track, Firefox gets a
+  real `::-moz-range-progress` fill; chips are 44px pills with a selected
+  accent spine; swatches get a difference-blend check when selected; slider
+  values are mono; Confirm selection and Export PNG are the filled primary.
+  Touch targets 44px+ (52px for the main buttons). The Cropper resize
+  handles stay round (functional handles, not Cutout controls).
+- **Clone tool (new)** · tap to set the source, tap elsewhere to drag the
+  clone. Own op `{t:'clone', strokes}` with per-stroke offset, undo/redo
+  inside the tool and via Ed undo, a spot in the tool strip after Draw.
+  Desktop keeps its own layer-based Clone Stamp (renamed `DeskCloneTool`,
+  still on the rail and the S shortcut); the mobile Clone is flagged
+  `mobileOnly` so the rail shows one Clone Stamp, not two Clones.
+- **Verification** · `~/workspace/photopixel-fix-test.cjs` (Node, real
+  pixel-buffer fake canvas): 37 checks, all passing — slider alignment,
+  pinch-cancel, off-image stroke, coordinates, crop remap (incl. rot+flip,
+  clone offsets), clone op and tool flow. Sloplint static on
+  `src/app.html` + `src/app.css`: clean, 0 FAIL / 0 REFLEX / 0 WARN.
+- **Leftover purple removed** · the lasso fill was still
+  `rgba(214,77,255,.18)`; now warm white. The desktop Clone Stamp source
+  marker was `#ffe14a`; now cool blue `#8ab4f8` (Console instrument colour).
+
 ## Tokens (Console, accent adapted to warm neutral white)
 
 paper oklch(17% 0.008 250) · paper-2 oklch(21% 0.009 250) · paper-3

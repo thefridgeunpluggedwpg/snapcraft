@@ -42,7 +42,19 @@ Ed.open=function(full){ Ed.backTo='home';
   if(window.Desk) Desk.onOpen(full);
   App.show('editor'); Ed.endTool(true); Ed.refresh();
 };
-Ed.commit=function(op){ Ed.docs=Ed.docs.slice(0,Ed.di+1); Ed.docs.push([...Ed.ops(),...(Array.isArray(op)?op:[op])]); Ed.di++; if(Ed.docs.length>40){ /* keep memory bounded */ } Ed.refresh(); };
+Ed.commit=function(op){
+  const batch=Array.isArray(op)?op:[op];
+  const geom=batch.filter(o=>o.t==='crop'||o.t==='rot');
+  let base=Ed.ops();
+  if(geom.length && base.length){
+    // a crop/rotate must not bake the layers into pixels: rewrite the layer
+    // ops into the new frame (they stay separate, editable layers) and crop
+    // the desktop layer canvases the same way, before the refresh.
+    const [preW,preH]=[Ed.cur.width,Ed.cur.height];
+    base=remapOpsForGeometry(base, geom, preW, preH);
+    if(window.Desk&&Desk.remapGeometry) Desk.remapGeometry(geom);
+  }
+  Ed.docs=Ed.docs.slice(0,Ed.di+1); Ed.docs.push([...base,...batch]); Ed.di++; if(Ed.docs.length>40){ /* keep memory bounded */ } Ed.refresh(); };
 Ed.refresh=function(){
   const ops=Ed.ops(); const c=Ed.cache; let start=0, base=Ed.srcPrev;
   if(c.ops.length<=ops.length && c.ops.every((o,i)=>o===ops[i])){ start=c.ops.length; base=c.canvas; }
@@ -186,13 +198,31 @@ const BrushMixin={
   brushUp(p,ptrs,cancel){ if(this.panS){ if(!ptrs.size) this.panS=null; return; }
     if(this.pz){ if(ptrs.size===0) this.pz=null; return; } if(this.stroking){ this.stroking=false; this.fp=null; this.endStroke(); Ed.draw(); } },  // pointercancel (e.g. browser took the gesture) keeps what was painted
   brushPt(p){ const off=this.offset&&p.type!=='mouse'?{x:0,y:-70}:{x:0,y:0}; const q={x:p.x+off.x,y:p.y+off.y}; const ip=Ed.toImg(q); return {sx:q.x,sy:q.y,ix:ip.x,iy:ip.y}; },
-  loupe(x,R){ if(!this.stroking||!this.fp||this.fp.type==='mouse') return; const bp=this.brushPt(this.fp); const D=128, zoomK=2.2; const sz=D/zoomK;
-    const lc=this._lc||(this._lc=cnv(1,1)); lc.width=D*Ed.dpr; lc.height=D*Ed.dpr; const lx=lc.getContext('2d');
-    lx.drawImage(Ed.canvas,(bp.sx-sz/2)*Ed.dpr,(bp.sy-sz/2)*Ed.dpr,sz*Ed.dpr,sz*Ed.dpr,0,0,lc.width,lc.height);
-    const left=!(bp.sx<D+40&&bp.sy<D+40); const L={x:left?12:Ed.sw-D-12,y:12};
-    x.save(); x.beginPath(); x.arc(L.x+D/2,L.y+D/2,D/2,0,7); x.clip(); x.fillStyle='#000'; x.fillRect(L.x,L.y,D,D); x.drawImage(lc,L.x,L.y,D,D);
-    x.strokeStyle='#fff'; x.lineWidth=1.5; const r=this.brushR?this.brushR()*zoomK:4; x.beginPath(); x.arc(L.x+D/2,L.y+D/2,Math.max(3,r),0,7); x.stroke(); x.restore();
-    x.strokeStyle='#ffffffcc'; x.lineWidth=3; x.beginPath(); x.arc(L.x+D/2,L.y+D/2,D/2,0,7); x.stroke(); },
+  loupe(x,R){ if(!this.stroking||!this.fp||this.fp.type==='mouse') return;
+    // Picsart-style magnifier box: a close-up of the brush area, following
+    // the finger while you work. Samples the screen (so it shows the mask /
+    // strokes as they really are) at 2.5x; the view zoom is already in the
+    // screen, so zoomed-in work shows a true close-up.
+    const bp=this.brushPt(this.fp); const MAG=2.5, BW=176, BH=124;
+    const top = bp.sy < BH+48; // brush near the top: put the box at the bottom
+    const L={x:(Ed.sw-BW)/2, y: top ? Ed.sh-BH-12 : 12};
+    const lc=this._lc||(this._lc=cnv(1,1)); lc.width=Math.round(BW*Ed.dpr); lc.height=Math.round(BH*Ed.dpr);
+    const lx=lc.getContext('2d');
+    const sw=BW/MAG, sh=BH/MAG;
+    lx.drawImage(Ed.canvas,(bp.sx-sw/2)*Ed.dpr,(bp.sy-sh/2)*Ed.dpr,sw*Ed.dpr,sh*Ed.dpr,0,0,lc.width,lc.height);
+    const rr=(a,b,w,h,r)=>{ a.beginPath(); a.moveTo(b+r,h); a.arcTo(b+w,h,b+w,h+r,r); a.arcTo(b+w,h+r,b,h+r,r); a.arcTo(b,h+r,b,h,r,r); a.arcTo(b,h,b+w,h,r); a.closePath(); };
+    x.save(); rr(x,L.x,L.y,BW,BH,14); x.clip();
+    x.fillStyle='#000'; x.fillRect(L.x,L.y,BW,BH);
+    x.drawImage(lc,L.x,L.y,BW,BH);
+    // brush-size ring + crosshair at the centre of the close-up
+    const r=this.brushR?this.brushR()*MAG:4;
+    x.strokeStyle='#fff'; x.lineWidth=2; x.beginPath(); x.arc(L.x+BW/2,L.y+BH/2,Math.max(3,r),0,7); x.stroke();
+    x.strokeStyle='#ffffff88'; x.lineWidth=1; x.beginPath(); x.moveTo(L.x+BW/2-6,L.y+BH/2); x.lineTo(L.x+BW/2+6,L.y+BH/2); x.moveTo(L.x+BW/2,L.y+BH/2-6); x.lineTo(L.x+BW/2,L.y+BH/2+6); x.stroke();
+    x.restore();
+    rr(x,L.x,L.y,BW,BH,14); x.strokeStyle='#f2f2f5'; x.lineWidth=2; x.stroke();
+    x.fillStyle='#f2f2f5'; x.font='600 11px "Atkinson Hyperlegible Mono",monospace'; x.textAlign='right';
+    x.fillText('×'+(MAG*Ed.view.z).toFixed(1), L.x+BW-8, L.y+BH-8);
+  },
   panChip(){ return chip('Move view',{icon:'swap',key:'pan',onclick:e=>{ this.panMode=!this.panMode; e.currentTarget.classList.toggle('sel',this.panMode); }}); },
   zoomChips(){ return [chip('Zoom +',{icon:'plus',onclick:()=>{ Ed.view.z=clamp(Ed.view.z*1.5,1,12); Ed.draw(); }}), this.panChip(), chip('Fit view',{icon:'zoomfit',onclick:()=>{ Ed.view={z:1,px:0,py:0}; Ed.draw(); }})]; },
   brushCursor(x){ if(this.panMode) return; const fp=this.stroking?this.fp:Ed.hover; if(!fp) return; const bp=this.brushPt(fp); x.strokeStyle='#fff'; x.lineWidth=1.5; x.setLineDash([4,3]); x.beginPath(); x.arc(bp.sx,bp.sy,Math.max(3,this.brushR?this.brushR():4),0,7); x.stroke(); x.setLineDash([]);
@@ -224,4 +254,60 @@ const DrawTool=Object.assign({ id:'draw', name:'Draw', icon:'brush', undo:true, 
     else { x.drawImage(this.layer,R.x,R.y,R.w,R.h); if(this.st){ x.globalAlpha=this.st.opacity; x.drawImage(this.sc,R.x,R.y,R.w,R.h); x.globalAlpha=1; } } },
   overlay(x,R){ this.brushCursor(x); this.loupe(x,R); },
   apply(){ return this.strokes.length?{t:'draw',strokes:this.strokes.slice()}:null; },
+},BrushMixin);
+
+/* ---------- Clone stamp (mobile): tap to set the source, tap elsewhere to paint it ---------- */
+const CloneTool=Object.assign({ id:'clone', name:'Clone', icon:'clone', undo:true, zoomable:true, hoverCursor:true, mobileOnly:true,
+  canUndo(){ return [this.strokes.length>0,this.redoS.length>0]; },
+  enter(p){ this.strokes=[]; this.redoS=[]; this.src=null; this.pickSrc=false; this.size=40; this.hard=80; this.opac=100; this.offset=false;
+    this.W=Ed.cur.width; this.H=Ed.cur.height; this.layer=cnv(this.W,this.H); this.sc=cnv(this.W,this.H); this.tmp=cnv(this.W,this.H);
+    const setBtn=chip('Set source',{icon:'target',sel:true,onclick:()=>{ this.src=null; this.pickSrc=true; selectIn(p,setBtn); Ed.hint('Tap the photo to set the source point'); Ed.draw(); }});
+    p.append(h('div',{class:'row scroll'}, setBtn),
+      slider('Size',2,200,this.size,v=>this.size=v), slider('Hardness',0,100,this.hard,v=>this.hard=v,null,v=>v+'%'), slider('Opacity',5,100,this.opac,v=>this.opac=v,null,v=>v+'%'),
+      h('div',{class:'row scroll'}, ...this.zoomChips()),
+      h('div',{class:'meta'},'Tap the photo to set the source, then drag somewhere else to paint the clone. Tap Set source to pick a new spot.'));
+    Ed.hint('Tap the photo to set the source point');
+  },
+  brushR(){ return this.size/2; },
+  // the source follows the brush while a stroke runs (aligned clone)
+  srcAt(){ if(this.st&&this.pts){ const q=this.pts[this.pts.length-1]; return {ix:q[0]-this.st.dx*this.W, iy:q[1]-this.st.dy*this.H}; } return this.src; },
+  down(p,ps){ if(!this.src||this.pickSrc){ this.src=this.brushPt(p); this.pickSrc=false; Ed.hint('Source set — drag somewhere else to paint the clone'); Ed.draw(); return; } this.brushDown(p,ps); },
+  move(p,ps){ this.brushMove(p,ps); }, up(p,ps,c){ this.brushUp(p,ps,c); },
+  beginStroke(bp){ if(!this.src) return; const R=Ed.rect();
+    this.st={pts:[[bp.ix/this.W,bp.iy/this.H]], dx:(bp.ix-this.src.ix)/this.W, dy:(bp.iy-this.src.iy)/this.H,
+      size:this.size/R.s/this.W, hard:this.hard/100, opacity:this.opac/100, mode:'paint'};
+    this._base=this.baseImage(); // the image as it stands (earlier strokes included); fixed for this stroke
+    this.sx=this.sc.getContext('2d'); this.sx.clearRect(0,0,this.W,this.H); this.stampFrom(0); Ed.draw(); },
+  stampFrom(i){ const pts=this.st.pts.map(q=>[q[0]*this.W,q[1]*this.H]); stampStroke(this.sx,pts,Math.max(.5,this.st.size*this.W/2),this.st.hard,'#ffffff',i); },
+  extendStroke(bp){ this.st.pts.push([bp.ix/this.W,bp.iy/this.H]); this.stampFrom(this.st.pts.length-1); Ed.draw(); },
+  cancelStroke(){ this.st=null; this.stroking=false; this.sc.getContext('2d').clearRect(0,0,this.W,this.H); Ed.draw(); },
+  endStroke(){ if(!this.st) return; this.strokes.push(this.st); this.redoS=[]; this.bake(this.st,this.sc); this.st=null; this.sc.getContext('2d').clearRect(0,0,this.W,this.H); },
+  baseImage(){ const c=cnv(this.W,this.H); const x=c.getContext('2d'); x.drawImage(Ed.cur,0,0); x.drawImage(this.layer,0,0); return c; },
+  bake(s, dab){ // one stroke's pixels: the image as it stands, shifted by the stroke offset, masked by the dab shape
+    const base=this.baseImage();
+    const sh=cnv(this.W,this.H), shx=sh.getContext('2d');
+    shx.drawImage(base, s.dx*this.W, s.dy*this.H);
+    shx.globalCompositeOperation='destination-in'; shx.drawImage(dab,0,0);
+    const lx=this.layer.getContext('2d'); lx.save(); lx.globalAlpha=s.opacity; lx.drawImage(sh,0,0); lx.restore(); },
+  rebuild(){ this.layer=cnv(this.W,this.H); const dab=cnv(this.W,this.H);
+    for(const s of this.strokes){ const dx=dab.getContext('2d'); dx.clearRect(0,0,this.W,this.H);
+      const pts=s.pts.map(q=>[q[0]*this.W,q[1]*this.H]);
+      stampStroke(dx,pts,Math.max(.5,s.size*this.W/2),s.hard,'#ffffff');
+      this.bake(s,dab); }
+    Ed.draw(); },
+  undo(){ if(this.strokes.length){ this.redoS.push(this.strokes.pop()); this.rebuild(); } }, redo(){ if(this.redoS.length){ this.strokes.push(this.redoS.pop()); this.rebuild(); } },
+  paint(x,R){ checker(x,R.x,R.y,R.w,R.h); x.drawImage(Ed.cur,R.x,R.y,R.w,R.h);
+    x.drawImage(this.layer,R.x,R.y,R.w,R.h);
+    if(this.st){ // in-progress stroke: the image as it stands, shifted, masked by the dab shape
+      const tx=this.tmp.getContext('2d'); tx.save(); tx.globalCompositeOperation='copy'; tx.drawImage(this._base, this.st.dx*this.W, this.st.dy*this.H); tx.globalCompositeOperation='destination-in'; tx.drawImage(this.sc,0,0); tx.restore();
+      x.save(); x.globalAlpha=this.st.opacity; x.drawImage(this.tmp,R.x,R.y,R.w,R.h); x.restore(); } },
+  overlay(x,R){ this.brushCursor(x);
+    const s=this.srcAt();
+    if(s){ const sx=R.x+s.ix*R.s, sy=R.y+s.iy*R.s;
+      x.strokeStyle='#fff'; x.lineWidth=2; x.beginPath(); x.arc(sx,sy,6,0,7); x.stroke();
+      x.beginPath(); x.moveTo(sx-10,sy); x.lineTo(sx+10,sy); x.moveTo(sx,sy-10); x.lineTo(sx,sy+10); x.stroke();
+      const fp=this.stroking?this.fp:Ed.hover;
+      if(fp){ const bp=this.brushPt(fp); x.strokeStyle='#ffffff88'; x.setLineDash([4,3]); x.beginPath(); x.moveTo(bp.sx,bp.sy); x.lineTo(sx,sy); x.stroke(); x.setLineDash([]); } }
+    this.loupe(x,R); },
+  apply(){ return this.strokes.length?{t:'clone',strokes:this.strokes.slice()}:null; },
 },BrushMixin);

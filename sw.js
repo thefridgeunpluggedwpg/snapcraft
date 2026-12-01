@@ -1,5 +1,5 @@
 /* PhotoPixel service worker — caches the app so it works offline after first load. */
-const CACHE = 'photopixel-v4';
+const CACHE = 'photopixel-v5';
 const ASSETS = [
   './',
   './index.html',

@@ -80,6 +80,22 @@ const Desk=(()=>{
     }
   }
 
+  function remapGeometry(geom){
+    // A crop/rotate committed through Ed.commit must crop the desktop layer
+    // canvases by the same rect, not stretch them (syncLayerSizes would
+    // stretch any canvas left at the old size). Called from Ed.commit before
+    // the refresh, so the canvases already match the new dims afterwards.
+    if(!isDesktop()||!layers.length) return;
+    for(const L of layers){
+      for(const key of ['paintPrev','paintFull','maskPrev','maskFull']){
+        if(!L[key]) continue;
+        let c=L[key];
+        for(const g of geom) c = g.t==='crop' ? opCrop(c,g) : opRotate(c,g);
+        L[key]=c;
+      }
+    }
+  }
+
   /* ---------- history ---------- */
   function snapshotLayer(L){
     return { id:L.id, name:L.name, visible:L.visible, opacity:L.opacity, isBg:L.isBg,
@@ -152,7 +168,7 @@ const Desk=(()=>{
   function renderRail(){
     const rail=$('#deskRail'); if(!rail||!isDesktop()) return;
     rail.innerHTML='';
-    const all=[...TOOLS, CloneTool, HealTool, EraserTool, MaskBrushTool];
+    const all=[...TOOLS.filter(t=>!t.mobileOnly), DeskCloneTool, HealTool, EraserTool, MaskBrushTool];
     for(const T of all){
       const b=h('button',{class:'tool',type:'button','data-tool':T.id, 'aria-pressed':'false'});
       b.append(h('span',{class:'t-icon',html:icon(T.icon)}), h('span',{class:'t-lab'}, T.name));
@@ -259,7 +275,7 @@ const Desk=(()=>{
     $('#keysSheet').classList.add('on');
   }
   function isTyping(el){ return el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.isContentEditable); }
-  function findTool(id){ return [...TOOLS, CloneTool, HealTool, EraserTool, MaskBrushTool].find(t=>t.id===id); }
+  function findTool(id){ return [...TOOLS.filter(t=>!t.mobileOnly), DeskCloneTool, HealTool, EraserTool, MaskBrushTool].find(t=>t.id===id); }
   function setBrush(attr, fn){
     const t=Ed.tool; if(!t) return;
     if(attr==='size' && t.size!=null){ t.size=fn(t.size); Ed.hint('Size '+Math.round(t.size)); Ed.draw(); }
@@ -382,7 +398,7 @@ const Desk=(()=>{
     };
   }
 
-  return { init, onOpen, updateStatus, startDeskTool, endDeskTool, composite, addLayer, layers:()=>layers, active:()=>active, setActive:i=>{active=i; renderLayers();}, pushDoc, undo, redo, isMaskEdit:()=>maskEdit, getFg:()=>fg, getBg:()=>bg, setFg:v=>fg=v, setBg:v=>bg=v, maskView:()=>maskView, belowComposite, scale, renderLayers, alt:()=>altDown };
+  return { init, onOpen, updateStatus, startDeskTool, endDeskTool, composite, addLayer, layers:()=>layers, active:()=>active, setActive:i=>{active=i; renderLayers();}, pushDoc, undo, redo, isMaskEdit:()=>maskEdit, getFg:()=>fg, getBg:()=>bg, setFg:v=>fg=v, setBg:v=>bg=v, maskView:()=>maskView, belowComposite, scale, renderLayers, remapGeometry, alt:()=>altDown };
 })();
 
 /* ---------- brush mask ---------- */
@@ -435,7 +451,7 @@ function healStamp(dst, src, dx, dy, sx, sy, r, hard, opac){
   const x=dst.getContext('2d'); x.save(); x.globalAlpha=opac; x.drawImage(srcT, dx-r, dy-r); x.restore();
 }
 
-const CloneTool=Object.assign({ id:'clone', name:'Clone Stamp', icon:'clone', undo:true, zoomable:true, hoverCursor:true,
+const DeskCloneTool=Object.assign({ id:'clone', name:'Clone Stamp', icon:'clone', undo:true, zoomable:true, hoverCursor:true,
   canUndo(){ return [this.hist.length>0, this.redo.length>0]; },
   enter(p){
     this.size=40; this.hard=80; this.opac=100; this.aligned=true; this.sample='current';
@@ -503,14 +519,14 @@ const CloneTool=Object.assign({ id:'clone', name:'Clone Stamp', icon:'clone', un
       if(this.src && this.off){ const sx=R.x+(ip.x-(this.off.x))*R.s, sy=R.y+(ip.y-(this.off.y))*R.s;
         x.strokeStyle='#fff'; x.lineWidth=1; x.setLineDash([3,3]); x.beginPath(); x.moveTo(cx,cy); x.lineTo(sx,sy); x.stroke(); x.setLineDash([]);
         x.beginPath(); x.arc(sx,sy,Math.max(3,rad*0.35),0,7); x.stroke(); }
-      else if(this.src){ const sx=R.x+this.src.x*R.s, sy=R.y+this.src.y*R.s; x.strokeStyle='#ffe14a'; x.lineWidth=2; x.beginPath(); x.arc(sx,sy,5,0,7); x.stroke(); x.beginPath(); x.moveTo(sx-8,sy); x.lineTo(sx+8,sy); x.moveTo(sx,sy-8); x.lineTo(sx,sy+8); x.stroke(); }
+      else if(this.src){ const sx=R.x+this.src.x*R.s, sy=R.y+this.src.y*R.s; x.strokeStyle='#8ab4f8'; x.lineWidth=2; x.beginPath(); x.arc(sx,sy,5,0,7); x.stroke(); x.beginPath(); x.moveTo(sx-8,sy); x.lineTo(sx+8,sy); x.moveTo(sx,sy-8); x.lineTo(sx,sy+8); x.stroke(); }
     }
   },
   apply(){ Desk.pushDoc('clone'); Desk.renderLayers(); return {desk:'pixels'}; },
 }, {});
 
-const HealTool=Object.assign({}, CloneTool, { id:'heal', name:'Healing Brush', icon:'heal',
-  enter(p){ CloneTool.enter.call(this,p); Ed.hint('Alt/Option-click to set the source, then paint to heal'); const m=p.querySelector('.meta'); if(m) m.textContent='Healing Brush: Alt/Option-click to set the source. Matches brightness and contrast in the brushed area.'; },
+const HealTool=Object.assign({}, DeskCloneTool, { id:'heal', name:'Healing Brush', icon:'heal',
+  enter(p){ DeskCloneTool.enter.call(this,p); Ed.hint('Alt/Option-click to set the source, then paint to heal'); const m=p.querySelector('.meta'); if(m) m.textContent='Healing Brush: Alt/Option-click to set the source. Matches brightness and contrast in the brushed area.'; },
   _dab(L,src,x,y,sx,sy,r,hard,opac){
     const sp=this._sampPrev||src;
     healStamp(L.paintPrev, sp, x, y, sx, sy, r, hard, opac);

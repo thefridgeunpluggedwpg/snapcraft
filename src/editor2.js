@@ -6,8 +6,9 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   canUndo(){ return this.step!=='edit'?[false,false]:[this.hi>0,this.hi<this.hist.length-1]; },
   enter(p){ const W=this.W=Ed.cur.width, H=this.H=Ed.cur.height;
     this.mask=cnv(W,H); const mx=this.mask.getContext('2d'); mx.fillStyle='#fff'; mx.fillRect(0,0,W,H);
-    this.base=cnv(W,H); this.sc=cnv(W,H); this.subj=cnv(W,H); this.dirty=true;
-    this.hist=[alphaOf(this.mask)]; this.hi=0; this.mode='select'; this.selectStarted=false; this.size=46; this.hard=70; this.opac=100; this.lmode='keep'; this.offset=true; this.vmode='overlay'; this.step='edit';
+    this.base=cnv(W,H); this.workBase=cnv(W,H); this.sc=cnv(W,H); this.subj=cnv(W,H); this.dirty=true;
+    this.hist=[alphaOf(this.mask)]; this.hi=0; this.mode='select'; this.selectStarted=false; this.size=46; this.hard=70; this.opac=100; this.lmode='keep'; this.offset=false; this.vmode='overlay'; this.step='edit';
+    this.clearPending=false; this.clearedThisStroke=false;
     this.bg={mode:'none',color:'#ffffff',blur:50,img:null}; this.feather=1; this.p=p; this.buildEdit();
     Ed.hint('Paintbrush: paint the subject to keep · Erase to remove · Lasso to outline'); setTimeout(()=>Ed.hint(''),3500);
   },
@@ -21,7 +22,7 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
     const brushBox=h('div',{class:this.mode==='lasso'?'hidden':''},
       slider('Size',4,160,this.size,v=>{ this.size=v; this.showSize=true; Ed.draw(); },()=>{ this.showSize=false; Ed.draw(); }),
       slider('Hardness',0,100,this.hard,v=>this.hard=v,null,v=>v+'%'), slider('Opacity',5,100,this.opac,v=>this.opac=v,null,v=>v+'%'));
-    const confirmRow=h('div',{class:'row'}, h('button',{class:'chip',style:'flex:1;justify-content:center',onclick:()=>this.confirmSelect(),html:icon('check')+'Confirm selection · Export PNG'}));
+    const confirmRow=h('div',{class:'row'}, h('button',{class:'chip primary',style:'flex:1;justify-content:center',onclick:()=>this.confirmSelect(),html:icon('check')+'Confirm selection · Export PNG'}));
     p.append(tools,lrow,brushBox,confirmRow,h('div',{class:'meta'},'Paintbrush paints what to keep. Size and Opacity above control the brush. Confirm crops everything else out and saves it as a transparent PNG.'));
     const vrow=h('div',{class:'row scroll'},
       chip('Offset',{icon:'target',sel:this.offset,onclick:e=>{ this.offset=!this.offset; e.currentTarget.classList.toggle('sel',this.offset); }}),
@@ -37,7 +38,7 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
     row.append(cT,cB,cP);
     const sw=swatchRow(this.bg.mode==='color'?this.bg.color:'',c=>{ this.bg.color=c; selectIn(row,null); set('color'); });
     p.append(row,sw, slider('Bg blur',5,100,this.bg.blur,null,v=>{ this.bg.blur=v; if(this.bg.mode==='blur') this.upBg(); }), slider('Soft edge',0,10,this.feather,null,v=>{ this.feather=v; this.upBg(); }),
-      h('div',{class:'row'}, h('button',{class:'chip',style:'flex:1;justify-content:center',onclick:()=>this.saveSticker(),html:icon('sticker')+'Save sticker'}), h('button',{class:'chip',style:'flex:1;justify-content:center',onclick:()=>this.exportPng(),html:icon('save')+'Export PNG'})));
+      h('div',{class:'row'}, h('button',{class:'chip',style:'flex:1;justify-content:center',onclick:()=>this.saveSticker(),html:icon('sticker')+'Save sticker'}), h('button',{class:'chip primary',style:'flex:1;justify-content:center',onclick:()=>this.exportPng(),html:icon('save')+'Export PNG'})));
     fillIcons(p); this.upBg();
   },
   upBg(){ this.bgPrev=opCutout(Ed.cur,{mask:this.mask,feather:this.feather,bg:this.bg}); Ed.draw(); },
@@ -46,27 +47,48 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   undo(){ if(this.step!=='edit'||this.hi<=0) return; this.hi--; putAlpha(this.mask,this.hist[this.hi]); this.dirty=true; Ed.draw(); },
   redo(){ if(this.step!=='edit'||this.hi>=this.hist.length-1) return; this.hi++; putAlpha(this.mask,this.hist[this.hi]); this.dirty=true; Ed.draw(); },
   invert(){ const n=cnv(this.W,this.H),x=n.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,this.W,this.H); x.globalCompositeOperation='destination-out'; x.drawImage(this.mask,0,0);
-    const mx=this.mask.getContext('2d'); mx.clearRect(0,0,this.W,this.H); mx.drawImage(n,0,0); this.selectStarted=true; this.pushHist(); },
-  reset(){ const mx=this.mask.getContext('2d'); mx.globalCompositeOperation='source-over'; mx.fillStyle='#fff'; mx.fillRect(0,0,this.W,this.H); this.selectStarted=false; this.pushHist(); },
+    const mx=this.mask.getContext('2d'); mx.clearRect(0,0,this.W,this.H); mx.drawImage(n,0,0); this.selectStarted=true; this.clearPending=false; this.clearedThisStroke=false; this.pushHist(); },
+  reset(){ const mx=this.mask.getContext('2d'); mx.globalCompositeOperation='source-over'; mx.fillStyle='#fff'; mx.fillRect(0,0,this.W,this.H); this.selectStarted=false; this.clearPending=false; this.clearedThisStroke=false; this.pushHist(); },
   maskIsAllWhite(){ const a=alphaOf(this.mask); for(let i=0;i<a.length;i++) if(a[i]<255) return false; return true; },
+  clearMask(){ const mx=this.mask.getContext('2d'); mx.clearRect(0,0,this.W,this.H); this.selectStarted=true; this.clearedThisStroke=true; },
+  snapWorkBase(){ const wx=this.workBase.getContext('2d'); wx.clearRect(0,0,this.W,this.H); wx.drawImage(this.mask,0,0); },
   beginStroke(bp){ if(this.step!=='edit') return;
     if(this.mode==='lasso'){ this.lasso=[[bp.ix,bp.iy]]; Ed.draw(); return; }
-    if(this.mode==='select'&&!this.selectStarted){ this.selectStarted=true;
+    // Snapshot the PRE-stroke mask first: a pinch (cancelStroke) must restore
+    // this, not the mask after the first-stroke clear below. The old code
+    // snapshotted after the clear, so a pinch made the clear permanent and
+    // the subject vanished into the 32% overlay ghost.
+    const bx=this.base.getContext('2d'); bx.clearRect(0,0,this.W,this.H); bx.drawImage(this.mask,0,0);
+    this.clearedThisStroke=false; this.clearPending=false;
+    if(this.mode==='select'&&!this.selectStarted){
       // Paintbrush starts from a blank selection: if nothing has been
       // kept/removed yet, clear the mask so painting builds the subject
       // from scratch. If the user already erased/restored/inverted, keep
-      // that work and paint additively instead.
-      if(this.maskIsAllWhite()){ const mx=this.mask.getContext('2d'); mx.clearRect(0,0,this.W,this.H); } }
-    const bx=this.base.getContext('2d'); bx.clearRect(0,0,this.W,this.H); bx.drawImage(this.mask,0,0);
+      // that work and paint additively instead. A stroke that starts
+      // off-image (zoomed/panned, finger outside the photo) must not clear
+      // yet: wait until a point lands inside the image.
+      if(this.maskIsAllWhite()){
+        if(bp.ix>=0&&bp.ix<this.W&&bp.iy>=0&&bp.iy<this.H) this.clearMask();
+        else this.clearPending=true;
+      } else this.selectStarted=true;
+    }
+    this.snapWorkBase();
     this.sx=this.sc.getContext('2d'); this.sx.clearRect(0,0,this.W,this.H); this.pts=[[bp.ix,bp.iy]]; this.rad=(this.size/2)/Ed.rect().s; this.stamp(0); },
-  stamp(i){ stampStroke(this.sx,this.pts,this.rad,this.hard/100,'#ffffff',i); const mx=this.mask.getContext('2d'); mx.save(); mx.globalCompositeOperation='copy'; mx.drawImage(this.base,0,0); mx.globalCompositeOperation=this.mode==='erase'?'destination-out':'source-over'; mx.globalAlpha=this.opac/100; mx.drawImage(this.sc,0,0); mx.restore(); this.dirty=true; Ed.draw(); },
+  stamp(i){
+    if(this.clearPending){ const bp=this.pts[this.pts.length-1];
+      if(bp[0]>=0&&bp[0]<this.W&&bp[1]>=0&&bp[1]<this.H){ this.clearMask(); this.snapWorkBase(); this.clearPending=false; } }
+    stampStroke(this.sx,this.pts,this.rad,this.hard/100,'#ffffff',i); const mx=this.mask.getContext('2d'); mx.save(); mx.globalCompositeOperation='copy'; mx.drawImage(this.workBase,0,0); mx.globalCompositeOperation=this.mode==='erase'?'destination-out':'source-over'; mx.globalAlpha=this.opac/100; mx.drawImage(this.sc,0,0); mx.restore(); this.dirty=true; Ed.draw(); },
   extendStroke(bp){ if(this.step!=='edit') return; if(this.mode==='lasso'){ this.lasso&&this.lasso.push([bp.ix,bp.iy]); Ed.draw(); return; } if(!this.pts) return; this.pts.push([bp.ix,bp.iy]); this.stamp(this.pts.length-1); },
-  cancelStroke(){ if(this.lasso){ this.lasso=null; Ed.draw(); return; } if(this.pts){ const mx=this.mask.getContext('2d'); mx.save(); mx.globalCompositeOperation='copy'; mx.drawImage(this.base,0,0); mx.restore(); this.pts=null; this.dirty=true; Ed.draw(); } },
+  cancelStroke(){ if(this.lasso){ this.lasso=null; Ed.draw(); return; } if(this.pts){ const mx=this.mask.getContext('2d'); mx.save(); mx.globalCompositeOperation='copy'; mx.drawImage(this.base,0,0); mx.restore(); this.pts=null;
+    // a cancelled first stroke never started the selection: the next stroke
+    // clears again, so the user is not stuck painting onto a blank mask.
+    if(this.clearedThisStroke) this.selectStarted=false;
+    this.clearedThisStroke=false; this.clearPending=false; this.dirty=true; Ed.draw(); } },
   endStroke(){ if(this.lasso){ const L=this.lasso; this.lasso=null; if(L.length<3) return; const mx=this.mask.getContext('2d'); mx.save();
       if(this.lmode==='keep'){ mx.clearRect(0,0,this.W,this.H); mx.globalCompositeOperation='source-over'; } else mx.globalCompositeOperation=this.lmode==='cut'?'destination-out':'source-over';
       mx.fillStyle='#fff'; mx.beginPath(); mx.moveTo(...L[0]); for(const q of L) mx.lineTo(...q); mx.closePath(); mx.fill(); mx.restore();
       if(this.lmode==='keep') this.lmode='add', this.buildEdit(); this.pushHist(); return; }
-    if(this.pts){ this.pts=null; this.pushHist(); } },
+    if(this.pts){ this.pts=null; this.clearedThisStroke=false; this.clearPending=false; this.pushHist(); } },
   down(p,ps){ this.brushDown(p,ps); }, move(p,ps){ this.brushMove(p,ps); }, up(p,ps,c){ this.brushUp(p,ps,c); },
   paint(x,R){
     if(this.step==='bg'){ checker(x,R.x,R.y,R.w,R.h); x.drawImage(this.bgPrev||Ed.cur,R.x,R.y,R.w,R.h); return; }
@@ -77,7 +99,7 @@ const CutoutTool=Object.assign({ id:'cutout', name:'Cutout', icon:'cutout', undo
   },
   overlay(x,R){ if(this.step!=='edit') return;
     if(this.lasso&&this.lasso.length>1){ x.lineWidth=2.5; x.lineJoin='round'; const path=()=>{ x.beginPath(); this.lasso.forEach((q,i)=>{ const X=R.x+q[0]*R.s,Y=R.y+q[1]*R.s; i?x.lineTo(X,Y):x.moveTo(X,Y); }); };
-      path(); x.strokeStyle='#000'; x.stroke(); path(); x.setLineDash([7,5]); x.strokeStyle='#fff'; x.stroke(); x.setLineDash([]); x.fillStyle='rgba(214,77,255,.18)'; x.fill(); }
+      path(); x.strokeStyle='#000'; x.stroke(); path(); x.setLineDash([7,5]); x.strokeStyle='#fff'; x.stroke(); x.setLineDash([]); x.fillStyle='rgba(242,242,245,.16)'; x.fill(); }
     if(this.mode!=='lasso') this.brushCursor(x);
     if(this.showSize){ x.strokeStyle='#fff'; x.lineWidth=2; x.beginPath(); x.arc(Ed.sw/2,Ed.sh/2,this.size/2,0,7); x.stroke(); }
     this.loupe(x,R); },
@@ -182,4 +204,4 @@ const PhotoTool=Object.assign({ id:'addphoto', name:'Add Photo', icon:'addphoto'
     await this.pick(); },
   async pick(){ const f=(await pickFiles('#fileOne'))[0]; if(!f) return; await withBusy('Loading photo…',async()=>{ const c=await loadImageFile(f,2048); const w=560, hh=w*c.height/c.width; this.addItem({kind:'img',img:c,w,h:hh,opacity:1}); }); },
 },LayerBase);
-const TOOLS=[CropTool,RotateTool,FxTool,AdjustTool,CutoutTool,TextTool,StickerTool,PhotoTool,DrawTool,BorderTool,FitTool];
+const TOOLS=[CropTool,RotateTool,FxTool,AdjustTool,CutoutTool,TextTool,StickerTool,PhotoTool,DrawTool,CloneTool,BorderTool,FitTool];

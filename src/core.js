@@ -103,11 +103,20 @@ async function withBusy(msg, fn){ busy(true,msg); await nextFrame(); await nextF
 function h(tag, attrs={}, ...kids){ const e=document.createElement(tag); for(const k in attrs){ const v=attrs[k]; if(k==='class') e.className=v; else if(k==='html') e.innerHTML=v; else if(k.startsWith('on')) e.addEventListener(k.slice(2),v); else if(k==='style') e.style.cssText=v; else if(v!==false&&v!=null) e.setAttribute(k,v===true?'':v); } for(const c of kids) if(c!=null) e.append(c); return e; }
 function chip(label, opts={}){ return h('button',{class:'chip'+(opts.sel?' sel':''),onclick:opts.onclick,'data-k':opts.key||label,html:(opts.icon?icon(opts.icon):'')+'<span>'+label+'</span>'}); }
 function selectIn(container, el){ container.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel')); el&&el.classList.add('sel'); }
+const RANGE_THUMB = 22; // must match the CSS range-thumb width (app.css)
 function slider(label, min, max, val, oninput, onchange, fmt=v=>v){
   const out=h('output',{},String(fmt(val))); const inp=h('input',{type:'range',min,max,step:1,value:val});
-  const paint=()=>inp.style.setProperty('--p',((inp.value-min)/(max-min)*100)+'%'); paint();
+  // --p is the fill edge as a % of the track. The thumb centre travels only
+  // (track - thumb), so the fill must stop at the centre, not at the value %:
+  // value % alone leaves the fill up to half a thumb short/over at the ends.
+  const paint=()=>{ const w=inp.clientWidth||0; const f=(inp.value-min)/(max-min);
+    const p = w>0 ? ((f*(w-RANGE_THUMB)+RANGE_THUMB/2)/w*100) : f*100;
+    inp.style.setProperty('--p',p+'%'); };
+  paint();
   inp.addEventListener('input',()=>{ paint(); out.textContent=fmt(+inp.value); oninput&&oninput(+inp.value); });
   inp.addEventListener('change',()=>{ onchange&&onchange(+inp.value); });
+  // the track width changes on rotate / panel open: repaint so --p stays true
+  if(typeof ResizeObserver!=='undefined'){ try{ new ResizeObserver(()=>paint()).observe(inp); }catch(e){} }
   const w=h('div',{class:'sl'},h('label',{},label),inp,out);
   w.set=v=>{ inp.value=v; paint(); out.textContent=fmt(+v); }; w.input=inp; return w;
 }
@@ -344,6 +353,7 @@ function applyOp(c, op){
     case 'filter': return applyFilter(c,op.id,op.amt);
     case 'adjust': return applyAdjust(c,op.a);
     case 'draw': { const o=cloneC(c); o.getContext('2d').drawImage(renderStrokesLayer(op.strokes,c.width,c.height),0,0); return o; }
+    case 'clone': return renderCloneLayer(c, op.strokes, c.width, c.height);
     case 'items': { const o=cloneC(c); o.getContext('2d').drawImage(renderItems(op.items,c.width,c.height),0,0); return o; }
     case 'border': return opBorder(c,op);
     case 'fit': return opFit(c,op);
@@ -359,6 +369,119 @@ function simDims(w,h,ops){ // output size of runOps without rendering
     else if(o.t==='fit'){ let W=w,H=h; if(W/H>o.ratio) H=W/o.ratio; else W=H*o.ratio; const pad=1+(o.pad||0); [w,h]=limitDims(W*pad,H*pad); }
   } return [w,h]; }
 function runOps(src, ops){ let c=src; for(const op of ops) c=applyOp(c,op); return c; }
+
+/* ---------- geometry remap: a crop/rotate must not flatten layers ----------
+   When a crop or rotate is committed after items/draw/cutout/clone ops, those
+   layer ops are rewritten into the new (cropped/rotated) coordinate space and
+   moved after the geometry ops, so they stay separate editable layers instead
+   of being baked into pixels. Non-layer ops keep their order and are untouched.
+   Design units are square (U = image width); a point's width-fraction is
+   x/U and its height-fraction is y/(U*H/W). Lengths scale by len (the
+   design-length factor: W/W2, times opRotate's zoom for rotations). */
+const LAYER_OPS = ['items','draw','cutout','clone'];
+function geomMap(op, W, H){
+  // One geometry op, in fractions of the CURRENT image (W x H).
+  // point: fraction -> fraction. vec: a fraction offset (dx,dy) -> fraction offset.
+  // len: design-length factor. phi/fh/fv: the rotation state for item angles.
+  if(op.t==='crop'){
+    const outW=Math.max(1,Math.round(op.w*W)), outH=Math.max(1,Math.round(op.h*H));
+    return { point:(fx,fy)=>[(fx-op.x)/op.w,(fy-op.y)/op.h], vec:(dx,dy)=>[dx/op.w,dy/op.h],
+      outW, outH, len:1/op.w, phi:0, fh:false, fv:false };
+  }
+  // rot: replicate opRotate exactly (same sw/sh, zoom, flip order)
+  const q=((op.q||0)%4+4)%4, ang=(op.angle||0)*Math.PI/180;
+  const sw=q%2?H:W, sh=q%2?W:H;
+  const cos=Math.abs(Math.cos(ang)), sin=Math.abs(Math.sin(ang));
+  const zoom=ang?Math.max((sw*cos+sh*sin)/sw,(sw*sin+sh*cos)/sh):1;
+  const fh=!!op.fh, fv=!!op.fv;
+  // linear part A = Ra(ang) * S(zoom) * R(q*90) * F, about the centre
+  const th=q*Math.PI/2, c=Math.cos(th), s=Math.sin(th), ca=Math.cos(ang), sa=Math.sin(ang);
+  const fx=fh?-1:1, fy=fv?-1:1;
+  let a00=c*fx, a01=-s*fy, a10=s*fx, a11=c*fy;
+  a00*=zoom; a01*=zoom; a10*=zoom; a11*=zoom;
+  const b00=ca*a00-sa*a10, b01=ca*a01-sa*a11, b10=sa*a00+ca*a10, b11=sa*a01+ca*a11;
+  return {
+    point:(fx2,fy2)=>{ const px=fx2*W-W/2, py=fy2*H-H/2;
+      return [(b00*px+b01*py+sw/2)/sw, (b10*px+b11*py+sh/2)/sh]; },
+    vec:(dx,dy)=>{ const vx=dx*W, vy=dy*H;
+      return [(b00*vx+b01*vy)/sw, (b10*vx+b11*vy)/sh]; },
+    outW:sw, outH:sh, len:zoom*W/sw, phi:(op.angle||0)+q*90, fh, fv };
+}
+function remapOpsForGeometry(ops, geom, preW, preH){
+  const layers=[], rest=[];
+  for(const o of ops){ (LAYER_OPS.includes(o.t)?layers:rest).push(o); }
+  if(!layers.length) return [...ops, ...geom];
+  let W=preW, H=preH, s=1, c=0, flip=false;
+  const maps=[];
+  for(const g of geom){
+    const m=geomMap(g, W, H); maps.push(m); W=m.outW; H=m.outH;
+    const phi=m.phi||0;
+    if(m.fh&&m.fv){ c+=phi+180; }
+    else if(m.fh){ s=-s; c=phi-c; flip=!flip; }
+    else if(m.fv){ s=-s; c=phi-180-c; flip=!flip; }
+    else { c+=phi; }
+  }
+  const W2=W, H2=H;
+  const mapPt=(fx,fy)=>{ let x=fx, y=fy; for(const m of maps){ [x,y]=m.point(x,y); } return [x,y]; };
+  const mapVec=(dx,dy)=>{ let x=dx, y=dy; for(const m of maps){ [x,y]=m.vec(x,y); } return [x,y]; };
+  const lenScale=maps.reduce((k,m)=>k*m.len,1);
+  const rotOf=(rot)=>{ let r=s*(rot||0)+c; r=((r%360)+360)%360; return r>180?r-360:r; };
+  const mapItem=(it)=>{
+    const [fx2,fy2]=mapPt(it.x/U, it.y*preW/(U*preH));
+    const n={...it};
+    n.x=fx2*U; n.y=fy2*(U*H2/W2);
+    n.rot=rotOf(it.rot); n.flip=flip?!it.flip:it.flip;
+    if(it.kind==='img'){ n.w=it.w*lenScale; n.h=it.h*lenScale; }
+    else { n.sx=(it.sx||1)*lenScale; n.sy=(it.sy||1)*lenScale; }
+    delete n.box; return n;
+  };
+  const mapStroke=(st)=>{
+    const n={...st};
+    n.pts=st.pts.map(([fx,fy])=>mapPt(fx,fy));
+    n.size=st.size*lenScale; return n;
+  };
+  const mapCutout=(o)=>{
+    let m=o.mask;
+    for(const g of geom){ m = g.t==='crop' ? opCrop(m,g) : opRotate(m,g); }
+    return {...o, mask:m};
+  };
+  const mapClone=(o)=>{
+    const n={...o};
+    n.strokes=o.strokes.map(st=>{
+      const m2={...st};
+      m2.pts=st.pts.map(([fx,fy])=>mapPt(fx,fy));
+      const [dx,dy]=mapVec(st.dx||0, st.dy||0); m2.dx=dx; m2.dy=dy;
+      m2.size=st.size*lenScale; return m2;
+    });
+    return n;
+  };
+  const mapped=layers.map(o=>{
+    if(o.t==='items') return {t:'items', items:o.items.map(mapItem)};
+    if(o.t==='draw') return {t:'draw', strokes:o.strokes.map(mapStroke)};
+    if(o.t==='cutout') return mapCutout(o);
+    if(o.t==='clone') return mapClone(o);
+    return o;
+  });
+  return [...rest, ...geom, ...mapped];
+}
+
+/* ---------- clone strokes: {pts:[[fx,fy],..], dx,dy (dest-src fractions), size, hard, opacity} ---------- */
+function renderCloneLayer(base, strokes, W, H){
+  // Each stroke samples the image as it stands (earlier strokes included),
+  // shifted by the stroke's offset so the source lands under the brush.
+  let out=cloneC(base);
+  const sc=cnv(W,H);
+  for(const s of strokes){
+    const sx=sc.getContext('2d'); sx.clearRect(0,0,W,H);
+    const pts=s.pts.map(p=>[p[0]*W,p[1]*H]);
+    stampStroke(sx,pts,Math.max(0.5,s.size*W/2),s.hard,'#ffffff');
+    const sh=cnv(W,H), shx=sh.getContext('2d');
+    shx.drawImage(out, (s.dx||0)*W, (s.dy||0)*H);
+    shx.globalCompositeOperation='destination-in'; shx.drawImage(sc,0,0);
+    const ox=out.getContext('2d'); ox.save(); ox.globalAlpha=s.opacity==null?1:s.opacity; ox.drawImage(sh,0,0); ox.restore();
+  }
+  return out;
+}
 
 /* ---------- sticker store (IndexedDB, falls back to memory) ---------- */
 const StickerDB=(()=>{
